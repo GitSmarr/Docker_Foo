@@ -1,4 +1,8 @@
-# Turtle Beach Defense — Gameplay Design
+# Turtle Tide — Gameplay Design
+
+**Demo:** `game/index.html` is the self-contained v1 demo (three.js r128 from
+cdnjs, no build step). Serve the folder or open the file in any browser;
+portrait phone is the target layout. Debug hooks live on `window.__debug`.
 
 A three.js browser game for iPhone. You stand on the beach looking out over a calm
 lake with gentle, realistic waves. Turtles surface out near the horizon and rush

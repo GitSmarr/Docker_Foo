@@ -1,0 +1,1158 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<title>Turtle Tide</title>
+</head>
+<body>
+<style>
+  @import url('https://fonts.googleapis.com/css2?family=Lilita+One&family=Nunito:wght@600;800&display=swap');
+
+  :root {
+    --ink: #143a47;
+    --ink-soft: #3d6675;
+    --panel: rgba(255, 252, 244, 0.88);
+    --accent: #ff7a3d;
+    --accent-deep: #e05a1e;
+    --gold: #f5b942;
+    --gold-deep: #c98d1a;
+    --danger: #e2504c;
+    --good: #3f9d63;
+    --sky: #bfe6f2;
+    --display: 'Lilita One', 'Arial Rounded MT Bold', system-ui, sans-serif;
+    --body: 'Nunito', -apple-system, 'Segoe UI', system-ui, sans-serif;
+  }
+
+  html, body {
+    margin: 0; padding: 0;
+    height: 100%;
+    overflow: hidden;
+    background: var(--sky);
+    font-family: var(--body);
+    color: var(--ink);
+    -webkit-user-select: none; user-select: none;
+    -webkit-touch-callout: none;
+    -webkit-text-size-adjust: 100%;
+    overscroll-behavior: none;
+  }
+
+  #app { position: fixed; inset: 0; touch-action: none; }
+  #app canvas { display: block; width: 100%; height: 100%; }
+
+  /* ---------- HUD ---------- */
+  #hud {
+    position: fixed; inset: 0;
+    pointer-events: none;
+    display: flex; flex-direction: column; justify-content: space-between;
+    padding: calc(env(safe-area-inset-top, 0px) + 10px)
+             calc(env(safe-area-inset-right, 0px) + 10px)
+             calc(env(safe-area-inset-bottom, 0px) + 10px)
+             calc(env(safe-area-inset-left, 0px) + 10px);
+  }
+
+  .topbar { display: flex; align-items: flex-start; justify-content: space-between; gap: 8px; }
+
+  .chip {
+    background: var(--panel);
+    border-radius: 14px;
+    padding: 6px 12px;
+    box-shadow: 0 2px 0 rgba(20, 58, 71, 0.18);
+    display: flex; align-items: center; gap: 7px;
+    font-weight: 800; font-size: 17px;
+    font-variant-numeric: tabular-nums;
+  }
+  .chip svg { display: block; }
+
+  #waveChip { font-family: var(--display); font-weight: 400; letter-spacing: 0.03em; font-size: 16px; }
+
+  #castleChip { flex-direction: column; align-items: stretch; gap: 4px; min-width: 108px; }
+  #castleChip .label { font-size: 11px; font-weight: 800; letter-spacing: 0.08em; color: var(--ink-soft); display:flex; justify-content:space-between; }
+  #castleBar { display: flex; gap: 2px; height: 9px; }
+  #castleBar i { flex: 1; border-radius: 3px; background: var(--good); transition: background 0.2s; }
+  #castleBar i.lost { background: rgba(20, 58, 71, 0.15); }
+  #castleBar.hurt i:not(.lost) { background: var(--danger); }
+
+  #soundBtn {
+    pointer-events: auto;
+    background: var(--panel); border: 0; border-radius: 14px;
+    width: 38px; height: 38px; font-size: 17px;
+    box-shadow: 0 2px 0 rgba(20, 58, 71, 0.18);
+    color: var(--ink);
+  }
+
+  /* ---------- card tray ---------- */
+  #tray { display: flex; justify-content: flex-end; gap: 10px; padding-right: 4px; }
+  .card {
+    pointer-events: auto;
+    background: var(--panel);
+    border: 3px solid transparent;
+    border-radius: 16px;
+    padding: 8px 14px 7px;
+    width: 108px;
+    box-shadow: 0 3px 0 rgba(20, 58, 71, 0.22);
+    display: flex; flex-direction: column; align-items: center; gap: 2px;
+    font-family: var(--body); color: var(--ink);
+    transition: transform 0.1s, border-color 0.15s, opacity 0.15s;
+  }
+  .card svg { display: block; }
+  .card .name { font-family: var(--display); font-size: 14px; letter-spacing: 0.02em; }
+  .card .cost { font-weight: 800; font-size: 13px; color: var(--gold-deep); display: flex; align-items: center; gap: 4px; }
+  .card.selected { border-color: var(--accent); transform: translateY(-4px); }
+  .card:disabled { opacity: 0.45; }
+  .card:focus-visible, #soundBtn:focus-visible, .big-btn:focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; }
+
+  #placeHint {
+    position: fixed; left: 0; right: 0; bottom: calc(env(safe-area-inset-bottom, 0px) + 84px);
+    text-align: center; pointer-events: none;
+    font-family: var(--display); font-size: 16px; color: #fffdf6;
+    text-shadow: 0 2px 0 rgba(20, 58, 71, 0.45);
+    opacity: 0; transition: opacity 0.2s;
+  }
+  #placeHint.show { opacity: 1; }
+
+  /* ---------- floating combat text ---------- */
+  .float-text {
+    position: fixed; pointer-events: none;
+    font-family: var(--display); font-size: 20px;
+    color: var(--gold); text-shadow: 0 2px 0 rgba(20, 58, 71, 0.5);
+    transform: translate(-50%, -50%);
+    animation: floatUp 0.9s ease-out forwards;
+    will-change: transform, opacity;
+  }
+  .float-text.grey { color: #cfd8dc; font-size: 16px; }
+  .float-text.red { color: #ff8a80; }
+  .float-text.combo { color: var(--accent); font-size: 26px; }
+  @keyframes floatUp {
+    0% { opacity: 0; transform: translate(-50%, -30%) scale(0.6); }
+    15% { opacity: 1; transform: translate(-50%, -60%) scale(1.1); }
+    100% { opacity: 0; transform: translate(-50%, -220%) scale(1); }
+  }
+
+  /* ---------- banner ---------- */
+  #banner {
+    position: fixed; left: 0; right: 0; top: 34%;
+    text-align: center; pointer-events: none;
+    font-family: var(--display); font-size: clamp(34px, 10vw, 56px);
+    color: #fffdf6; letter-spacing: 0.04em;
+    text-shadow: 0 3px 0 var(--accent-deep), 0 6px 14px rgba(20, 58, 71, 0.4);
+    opacity: 0; transform: scale(0.7);
+  }
+  #banner.show { animation: bannerPop 2.2s ease-out forwards; }
+  #banner.surge { text-shadow: 0 3px 0 #a03330, 0 6px 14px rgba(20, 58, 71, 0.5); }
+  @keyframes bannerPop {
+    0% { opacity: 0; transform: scale(0.7); }
+    12% { opacity: 1; transform: scale(1.05); }
+    20% { transform: scale(1); }
+    80% { opacity: 1; }
+    100% { opacity: 0; transform: scale(1); }
+  }
+
+  /* ---------- damage vignette ---------- */
+  #vignette {
+    position: fixed; inset: 0; pointer-events: none; opacity: 0;
+    background: radial-gradient(ellipse at center, transparent 55%, rgba(226, 80, 76, 0.55) 100%);
+  }
+  #vignette.pulse { animation: vignettePulse 0.5s ease-out; }
+  @keyframes vignettePulse { 0% { opacity: 1; } 100% { opacity: 0; } }
+
+  /* ---------- overlays ---------- */
+  .overlay {
+    position: fixed; inset: 0;
+    display: flex; flex-direction: column; align-items: center; justify-content: center;
+    gap: 14px; text-align: center;
+    background: rgba(15, 48, 62, 0.42);
+    -webkit-backdrop-filter: blur(3px); backdrop-filter: blur(3px);
+    padding: 24px;
+  }
+  .overlay[hidden] { display: none; }
+  .overlay h1 {
+    font-family: var(--display); font-weight: 400;
+    font-size: clamp(46px, 15vw, 84px); margin: 0;
+    color: #fffdf6; letter-spacing: 0.02em; line-height: 0.95;
+    text-shadow: 0 4px 0 var(--accent-deep), 0 9px 20px rgba(10, 35, 46, 0.55);
+    text-wrap: balance;
+  }
+  .overlay h2 {
+    font-family: var(--display); font-weight: 400;
+    font-size: clamp(30px, 9vw, 44px); margin: 0;
+    color: #fffdf6; text-shadow: 0 3px 0 rgba(20, 58, 71, 0.6);
+    text-wrap: balance;
+  }
+  .overlay .sub {
+    font-size: 17px; font-weight: 800; color: #eaf6f9; margin: 0;
+    text-shadow: 0 1px 0 rgba(20, 58, 71, 0.5);
+  }
+  .howto {
+    display: flex; flex-direction: column; gap: 9px;
+    background: var(--panel); border-radius: 18px; padding: 14px 18px;
+    box-shadow: 0 3px 0 rgba(20, 58, 71, 0.25);
+    font-size: 14.5px; font-weight: 800; text-align: left; max-width: 300px;
+  }
+  .howto div { display: flex; align-items: center; gap: 10px; }
+  .howto svg { flex: 0 0 auto; }
+  .stats {
+    background: var(--panel); border-radius: 18px; padding: 14px 22px;
+    box-shadow: 0 3px 0 rgba(20, 58, 71, 0.25);
+    display: grid; grid-template-columns: auto auto; gap: 5px 18px;
+    font-size: 15.5px; font-weight: 800; text-align: left;
+    font-variant-numeric: tabular-nums;
+  }
+  .stats .v { text-align: right; color: var(--accent-deep); }
+  .stats .best { color: var(--ink-soft); }
+  .big-btn {
+    font-family: var(--display); font-size: 22px; letter-spacing: 0.03em;
+    color: #fffdf6; background: var(--accent);
+    border: 0; border-radius: 18px; padding: 13px 34px;
+    box-shadow: 0 4px 0 var(--accent-deep);
+    transition: transform 0.08s;
+  }
+  .big-btn:active { transform: translateY(3px); box-shadow: 0 1px 0 var(--accent-deep); }
+
+  @media (prefers-reduced-motion: reduce) {
+    .float-text, #banner.show { animation-duration: 0.01s; }
+  }
+</style>
+
+<div id="app"></div>
+
+<div id="hud">
+  <div class="topbar">
+    <div class="chip" id="shellChip">
+      <svg width="20" height="20" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3C7 3 3 8 3 13c0 4 3.5 8 9 8s9-4 9-8c0-5-4-10-9-10z" fill="#f5b942" stroke="#c98d1a" stroke-width="1.6"/><path d="M12 4v16M7.2 5.8 9.5 20M16.8 5.8 14.5 20" stroke="#c98d1a" stroke-width="1.3" fill="none"/></svg>
+      <span id="shellCount">0</span>
+    </div>
+    <div class="chip" id="waveChip">WAVE 1</div>
+    <div style="display:flex; gap:8px; align-items:flex-start;">
+      <div class="chip" id="castleChip">
+        <span class="label"><span>CASTLE</span><span id="castleNum">10</span></span>
+        <div id="castleBar"></div>
+      </div>
+      <button id="soundBtn" aria-label="Toggle sound">&#128266;</button>
+    </div>
+  </div>
+
+  <div id="tray">
+    <button class="card" id="cardBuoy" aria-label="Place net buoy, costs 10 shells">
+      <svg width="40" height="34" viewBox="0 0 48 40" aria-hidden="true"><ellipse cx="24" cy="30" rx="15" ry="7" fill="none" stroke="#e05a1e" stroke-width="5"/><line x1="24" y1="27" x2="24" y2="8" stroke="#8a5a2b" stroke-width="3"/><path d="M24 8h12l-4 4 4 4H24z" fill="#ff7a3d"/></svg>
+      <span class="name">Net Buoy</span>
+      <span class="cost"><svg width="12" height="12" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3C7 3 3 8 3 13c0 4 3.5 8 9 8s9-4 9-8c0-5-4-10-9-10z" fill="#f5b942" stroke="#c98d1a" stroke-width="2"/></svg>10</span>
+    </button>
+    <button class="card" id="cardCrab" aria-label="Place crab, costs 25 shells">
+      <svg width="40" height="34" viewBox="0 0 48 40" aria-hidden="true"><ellipse cx="24" cy="26" rx="13" ry="9" fill="#e2504c"/><circle cx="19" cy="21" r="2.2" fill="#143a47"/><circle cx="29" cy="21" r="2.2" fill="#143a47"/><path d="M11 22C6 20 4 15 6 11c3 1 6 4 7 8M37 22c5-2 7-7 5-11-3 1-6 4-7 8" fill="#e2504c"/><path d="M9 30c-2 2-5 2-6 1M39 30c2 2 5 2 6 1M13 33c-1 2-3 3-5 3M35 33c1 2 3 3 5 3" stroke="#e2504c" stroke-width="2.5" fill="none" stroke-linecap="round"/></svg>
+      <span class="name">Crab</span>
+      <span class="cost"><svg width="12" height="12" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3C7 3 3 8 3 13c0 4 3.5 8 9 8s9-4 9-8c0-5-4-10-9-10z" fill="#f5b942" stroke="#c98d1a" stroke-width="2"/></svg>25</span>
+    </button>
+  </div>
+</div>
+
+<div id="placeHint">Tap a lane to place &middot; tap card to cancel</div>
+<div id="banner"></div>
+<div id="vignette"></div>
+
+<div class="overlay" id="titleScreen">
+  <h1>Turtle<br>Tide</h1>
+  <p class="sub">The turtles are coming for your sandcastle.</p>
+  <div class="howto">
+    <div><svg width="26" height="26" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="10" r="6" fill="#4a7c3f"/><circle cx="10" cy="9" r="1" fill="#143a47"/><circle cx="14" cy="9" r="1" fill="#143a47"/><path d="M4 19c2-3 14-3 16 0" stroke="#57b8c9" stroke-width="2" fill="none" stroke-linecap="round"/></svg><span>Tap turtle heads to bonk them back under</span></div>
+    <div><svg width="26" height="26" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3C7 3 3 8 3 13c0 4 3.5 8 9 8s9-4 9-8c0-5-4-10-9-10z" fill="#f5b942" stroke="#c98d1a" stroke-width="1.6"/></svg><span>Collect shells &mdash; grab the ones washing up!</span></div>
+    <div><svg width="26" height="26" viewBox="0 0 24 24" aria-hidden="true"><ellipse cx="12" cy="14" rx="7" ry="5" fill="#e2504c"/><path d="M5 11C2 10 1 7 2 5c2 1 4 3 4 5M19 11c3-1 4-4 3-6-2 1-4 3-4 5" fill="#e2504c"/></svg><span>Spend shells on crabs &amp; buoys to hold the lanes</span></div>
+  </div>
+  <button class="big-btn" id="startBtn">TAP TO START</button>
+</div>
+
+<div class="overlay" id="gameOverScreen" hidden>
+  <h2>The castle<br>has crumbled!</h2>
+  <div class="stats">
+    <span>Waves survived</span><span class="v" id="statWaves">0</span>
+    <span>Turtles stopped</span><span class="v" id="statKills">0</span>
+    <span>Shells gathered</span><span class="v" id="statShells">0</span>
+    <span class="best">Best waves</span><span class="v best" id="statBest">0</span>
+  </div>
+  <button class="big-btn" id="retryBtn">REBUILD &amp; RETRY</button>
+</div>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<script>
+(function () {
+'use strict';
+
+/* ============================== tuning ============================== */
+var TUNE = {
+  castleHP: 10, lanes: 5,
+  shoreZ: 1.5, spawnZ: -55, castleZ: 4.2, castleX: -2.0,
+  laneShoreX: [-3.2, -1.6, 0, 1.6, 3.2], laneSpread: 5.0,
+  dripEvery: 2, chompEvery: 2,
+  buoyCost: 10, buoySlow: 0.5, buoyHits: 8, buoyZ: -4, buoyZone: 5,
+  crabCost: 25, crabDPS: 1, crabRange: 8,
+  bonusEvery: 15, bonusLife: 4, bonusValue: 5,
+  crawlSpeed: 1.15
+};
+var TYPES = {
+  slider:   { hp: 2, armor: 0, speed: 4.6, scale: 1.0,  bounty: 3, up: 2.0, down: 1.5, body: 0x4a7c3f, shell: 0x6b5335 },
+  juvenile: { hp: 1, armor: 0, speed: 8.2, scale: 0.72, bounty: 2, up: 1.4, down: 1.0, body: 0x7fb069, shell: 0x8a7040 },
+  snapper:  { hp: 2, armor: 2, speed: 3.2, scale: 1.3,  bounty: 6, up: 2.4, down: 1.6, body: 0x3b4a3a, shell: 0x9aa0a3 }
+};
+
+/* ============================== helpers ============================= */
+function clamp(v, a, b) { return v < a ? a : v > b ? b : v; }
+function lerp(a, b, t) { return a + (b - a) * t; }
+function store(key, val) { try { if (val === undefined) return localStorage.getItem(key); localStorage.setItem(key, val); } catch (e) { return null; } }
+var reducedMotion = false;
+try { reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches; } catch (e) {}
+
+/* ============================== audio =============================== */
+var AC = null, masterGain = null, soundOn = store('turtleTideSound') !== '0';
+function audioInit() {
+  if (AC) { if (AC.state === 'suspended') AC.resume(); return; }
+  try {
+    AC = new (window.AudioContext || window.webkitAudioContext)();
+    masterGain = AC.createGain();
+    masterGain.gain.value = soundOn ? 0.5 : 0;
+    masterGain.connect(AC.destination);
+  } catch (e) { AC = null; }
+}
+function tone(freq, dur, type, vol, slideTo, when) {
+  if (!AC || !masterGain) return;
+  var t0 = AC.currentTime + (when || 0);
+  var o = AC.createOscillator(), g = AC.createGain();
+  o.type = type || 'sine'; o.frequency.setValueAtTime(freq, t0);
+  if (slideTo) o.frequency.exponentialRampToValueAtTime(Math.max(30, slideTo), t0 + dur);
+  g.gain.setValueAtTime(vol || 0.2, t0);
+  g.gain.exponentialRampToValueAtTime(0.001, t0 + dur);
+  o.connect(g); g.connect(masterGain); o.start(t0); o.stop(t0 + dur + 0.02);
+}
+function noiseBurst(dur, freq, vol) {
+  if (!AC || !masterGain) return;
+  var len = Math.floor(AC.sampleRate * dur);
+  var buf = AC.createBuffer(1, len, AC.sampleRate);
+  var d = buf.getChannelData(0);
+  for (var i = 0; i < len; i++) d[i] = (Math.random() * 2 - 1) * (1 - i / len);
+  var src = AC.createBufferSource(); src.buffer = buf;
+  var f = AC.createBiquadFilter(); f.type = 'bandpass'; f.frequency.value = freq; f.Q.value = 0.8;
+  var g = AC.createGain(); g.gain.value = vol || 0.25;
+  src.connect(f); f.connect(g); g.connect(masterGain); src.start();
+}
+var sfx = {
+  pop: function (combo) { var p = 1 + Math.min(combo || 0, 8) * 0.12; tone(300 * p, 0.16, 'sine', 0.3, 620 * p); noiseBurst(0.12, 2400, 0.12); },
+  bonk: function () { tone(190, 0.1, 'triangle', 0.3, 120); },
+  clonk: function () { tone(95, 0.13, 'square', 0.22, 70); tone(1300, 0.05, 'sine', 0.08); },
+  splash: function () { noiseBurst(0.3, 1100, 0.2); },
+  shell: function () { tone(880, 0.09, 'sine', 0.2); tone(1320, 0.14, 'sine', 0.18, null, 0.07); },
+  place: function () { tone(240, 0.1, 'triangle', 0.28, 170); noiseBurst(0.08, 900, 0.1); },
+  chomp: function () { tone(140, 0.12, 'sawtooth', 0.25, 80); noiseBurst(0.1, 500, 0.18); },
+  alarm: function () { tone(520, 0.14, 'sawtooth', 0.14, 420); tone(520, 0.14, 'sawtooth', 0.14, 420, 0.16); },
+  banner: function () { tone(392, 0.12, 'triangle', 0.2); tone(523, 0.12, 'triangle', 0.2, null, 0.1); tone(659, 0.2, 'triangle', 0.22, null, 0.2); },
+  surge: function () { tone(392, 0.4, 'sawtooth', 0.12, 196); tone(200, 0.5, 'triangle', 0.18, 100, 0.1); },
+  lose: function () { tone(330, 0.3, 'triangle', 0.25, 220); tone(220, 0.4, 'triangle', 0.25, 130, 0.25); tone(147, 0.7, 'triangle', 0.25, 80, 0.5); }
+};
+function buzz(ms) { try { if (navigator.vibrate) navigator.vibrate(ms); } catch (e) {} }
+
+/* ============================== three setup ========================= */
+var W = window.innerWidth, H = window.innerHeight;
+var renderer = new THREE.WebGLRenderer({ antialias: true });
+renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+renderer.setSize(W, H);
+document.getElementById('app').appendChild(renderer.domElement);
+
+var scene = new THREE.Scene();
+scene.fog = new THREE.Fog(0xcde9df, 46, 115);
+
+var camera = new THREE.PerspectiveCamera(55, W / H, 0.1, 300);
+camera.position.set(0, 6.5, 13);
+camera.lookAt(0, -0.3, -20);
+
+scene.add(new THREE.AmbientLight(0xdff2f7, 0.75));
+var sun = new THREE.DirectionalLight(0xfff2d8, 0.9);
+sun.position.set(-14, 22, -30);
+scene.add(sun);
+
+/* sky dome */
+(function () {
+  var geo = new THREE.SphereGeometry(180, 16, 12);
+  var mat = new THREE.ShaderMaterial({
+    side: THREE.BackSide, depthWrite: false, fog: false,
+    uniforms: { top: { value: new THREE.Color(0x6fc3e8) }, bottom: { value: new THREE.Color(0xf2ecd5) } },
+    vertexShader: 'varying vec3 vP; void main(){ vP = position; gl_Position = projectionMatrix * modelViewMatrix * vec4(position,1.0); }',
+    fragmentShader: 'uniform vec3 top; uniform vec3 bottom; varying vec3 vP; void main(){ float h = clamp(vP.y/110.0, 0.0, 1.0); gl_FragColor = vec4(mix(bottom, top, pow(h, 0.7)), 1.0); }'
+  });
+  scene.add(new THREE.Mesh(geo, mat));
+})();
+
+/* ---------- water: sum-of-sines, mirrored in JS for buoyancy ---------- */
+var WAVES = [
+  { a: 0.14, dx: 0.9, dz: 0.44, f: 0.35, s: 0.9 },
+  { a: 0.09, dx: -0.76, dz: 0.65, f: 0.55, s: 1.3 },
+  { a: 0.05, dx: 0.2, dz: -0.98, f: 1.1, s: 1.8 },
+  { a: 0.03, dx: -0.45, dz: -0.89, f: 2.0, s: 2.4 }
+];
+function shoreDamp(z) { return clamp((1.0 - z) / 7, 0, 1); }
+function waterY(x, z, t) {
+  var y = 0;
+  for (var i = 0; i < 4; i++) {
+    var w = WAVES[i];
+    y += w.a * Math.sin((x * w.dx + z * w.dz) * w.f + t * w.s);
+  }
+  return y * shoreDamp(z);
+}
+function glf(n) { return n.toFixed(6); }
+var waveGLSL = WAVES.map(function (w, i) {
+  return 'h += ' + glf(w.a) + ' * sin(dot(p, vec2(' + glf(w.dx) + ',' + glf(w.dz) + ')) * ' + glf(w.f) + ' + uTime * ' + glf(w.s) + ');' +
+         'grad += vec2(' + glf(w.a * w.f * w.dx) + ',' + glf(w.a * w.f * w.dz) + ') * cos(dot(p, vec2(' + glf(w.dx) + ',' + glf(w.dz) + ')) * ' + glf(w.f) + ' + uTime * ' + glf(w.s) + ');';
+}).join('\n');
+
+var waterUniforms = { uTime: { value: 0 }, fogColor: { value: scene.fog.color }, fogNear: { value: scene.fog.near }, fogFar: { value: scene.fog.far } };
+var waterMat = new THREE.ShaderMaterial({
+  uniforms: waterUniforms,
+  vertexShader: [
+    'uniform float uTime;',
+    'varying vec3 vWorld; varying vec3 vNorm; varying float vFogDepth;',
+    'void main(){',
+    '  vec4 wp = modelMatrix * vec4(position, 1.0);',
+    '  vec2 p = wp.xz; float h = 0.0; vec2 grad = vec2(0.0);',
+    waveGLSL,
+    '  float sf = clamp((1.0 - wp.z) / 7.0, 0.0, 1.0);',
+    '  wp.y += h * sf;',
+    '  grad *= sf;',
+    '  vNorm = normalize(vec3(-grad.x, 1.0, -grad.y));',
+    '  vWorld = wp.xyz;',
+    '  vec4 mv = viewMatrix * wp;',
+    '  vFogDepth = -mv.z;',
+    '  gl_Position = projectionMatrix * mv;',
+    '}'
+  ].join('\n'),
+  fragmentShader: [
+    'uniform vec3 fogColor; uniform float fogNear; uniform float fogFar;',
+    'varying vec3 vWorld; varying vec3 vNorm; varying float vFogDepth;',
+    'void main(){',
+    '  vec3 deep = vec3(0.10, 0.37, 0.49);',
+    '  vec3 shallow = vec3(0.34, 0.72, 0.79);',
+    '  vec3 skyRef = vec3(0.75, 0.90, 0.95);',
+    '  float distF = clamp((1.5 - vWorld.z) / 70.0, 0.0, 1.0);',
+    '  vec3 base = mix(shallow, deep, pow(distF, 0.65));',
+    '  vec3 V = normalize(cameraPosition - vWorld);',
+    '  vec3 N = normalize(vNorm);',
+    '  float fres = pow(1.0 - max(dot(V, N), 0.0), 3.0);',
+    '  vec3 col = mix(base, skyRef, fres * 0.65);',
+    '  vec3 L = normalize(vec3(-0.35, 0.55, -0.75));',
+    '  vec3 Hh = normalize(L + V);',
+    '  float spec = pow(max(dot(N, Hh), 0.0), 140.0);',
+    '  col += vec3(1.0, 0.95, 0.8) * spec * 0.9;',
+    '  float fogF = smoothstep(fogNear, fogFar, vFogDepth);',
+    '  col = mix(col, fogColor, fogF);',
+    '  gl_FragColor = vec4(col, 1.0);',
+    '}'
+  ].join('\n')
+});
+var waterGeo = new THREE.PlaneGeometry(240, 172, 100, 110);
+waterGeo.rotateX(-Math.PI / 2);
+var water = new THREE.Mesh(waterGeo, waterMat);
+water.position.z = -84.4; /* water spans z in [-170.4, 1.6]; the shore edge hides under the foam strip */
+scene.add(water);
+
+/* sand */
+function sandY(z) { return Math.max(-0.5, (z - 1.1) * 0.16); }
+var sandMat = new THREE.MeshLambertMaterial({ color: 0xe2c489 });
+(function () {
+  var geo = new THREE.PlaneGeometry(60, 16, 40, 10);
+  geo.rotateX(-Math.PI / 2);
+  var pos = geo.attributes.position;
+  for (var i = 0; i < pos.count; i++) {
+    var lz = pos.getZ(i), x = pos.getX(i);
+    var wz = lz + 5; /* mesh is positioned at z = 5 */
+    pos.setY(i, sandY(wz) + Math.sin(x * 1.7 + wz * 2.3) * 0.03);
+  }
+  geo.computeVertexNormals();
+  var m = new THREE.Mesh(geo, sandMat);
+  m.position.z = 5;
+  scene.add(m);
+})();
+
+/* foam line at the shore */
+var foam = new THREE.Mesh(
+  new THREE.PlaneGeometry(46, 1.2),
+  new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.55, depthWrite: false })
+);
+foam.rotation.x = -Math.PI / 2;
+foam.position.set(0, 0.06, TUNE.shoreZ - 0.3);
+scene.add(foam);
+
+/* a few beach pebbles for grounding */
+(function () {
+  var g = new THREE.SphereGeometry(1, 6, 5);
+  var m = new THREE.MeshLambertMaterial({ color: 0xc4a877 });
+  [[-4.6, 3.2, 0.22], [5.2, 4.0, 0.3], [-6.1, 5.4, 0.26], [3.8, 6.3, 0.2], [6.8, 6.8, 0.34]].forEach(function (p) {
+    var s = new THREE.Mesh(g, m);
+    s.scale.set(p[2], p[2] * 0.6, p[2]);
+    s.position.set(p[0], sandY(p[1]) + p[2] * 0.3, p[1]);
+    scene.add(s);
+  });
+})();
+
+/* ============================== sandcastle ========================== */
+var castleGroup = new THREE.Group();
+castleGroup.position.set(TUNE.castleX, sandY(TUNE.castleZ), TUNE.castleZ);
+castleGroup.scale.setScalar(0.62);
+scene.add(castleGroup);
+var castleStages = [[], [], []]; /* stage parts that fall at HP 7 / 4 / 2 */
+var castleCore = [];
+var fallingParts = [];
+
+function crumbleStage(idx) {
+  castleStages[idx].forEach(function (m) {
+    fallingParts.push({ mesh: m, vy: 1.6 + Math.random() * 1.2, vx: (Math.random() - 0.5) * 2.4, vr: (Math.random() - 0.5) * 7, life: 1.3 });
+  });
+  castleStages[idx] = [];
+  sfx.chomp(); noiseBurst(0.35, 350, 0.3);
+}
+function collapseCastle() {
+  crumbleStage(0); crumbleStage(1); crumbleStage(2);
+  castleCore.forEach(function (m) {
+    fallingParts.push({ mesh: m, vy: 1.2 + Math.random(), vx: (Math.random() - 0.5) * 3, vr: (Math.random() - 0.5) * 8, life: 1.6 });
+  });
+  castleCore = [];
+}
+
+/* ============================== pools =============================== */
+var rippleGeo = new THREE.RingGeometry(0.5, 0.62, 24);
+rippleGeo.rotateX(-Math.PI / 2);
+var ripples = [];
+function spawnRipple(x, z, big) {
+  var m = new THREE.Mesh(rippleGeo, new THREE.MeshBasicMaterial({ color: 0xeafaff, transparent: true, opacity: 0.7, depthWrite: false }));
+  m.position.set(x, 0.06, z);
+  var s = big ? 1.3 : 0.7;
+  m.scale.set(s, 1, s);
+  scene.add(m);
+  ripples.push({ mesh: m, life: 0.9, grow: big ? 3.4 : 2.2 });
+}
+var dropGeo = new THREE.SphereGeometry(0.09, 5, 4);
+var dropMat = new THREE.MeshBasicMaterial({ color: 0xf0fbff });
+var drops = [];
+function spawnSplash(x, y, z, n) {
+  for (var i = 0; i < n; i++) {
+    var m = new THREE.Mesh(dropGeo, dropMat);
+    m.position.set(x, y, z);
+    scene.add(m);
+    drops.push({ mesh: m, vx: (Math.random() - 0.5) * 4, vy: 2.5 + Math.random() * 2.5, vz: (Math.random() - 0.5) * 4, life: 0.6 });
+  }
+}
+
+/* ============================== turtles ============================= */
+function laneX(lane, z) {
+  var t = clamp((z - TUNE.spawnZ) / (TUNE.shoreZ - TUNE.spawnZ), 0, 1);
+  return TUNE.laneShoreX[lane] * lerp(TUNE.laneSpread, 1, t);
+}
+function makeTurtleMesh(def) {
+  var g = new THREE.Group();
+  var body = new THREE.MeshLambertMaterial({ color: def.body });
+  var shellM = new THREE.MeshLambertMaterial({ color: def.shell });
+  var shell = new THREE.Mesh(new THREE.SphereGeometry(0.5, 12, 9), shellM);
+  shell.scale.set(1, 0.55, 1.15);
+  shell.position.y = 0.1;
+  g.add(shell);
+  var head = new THREE.Mesh(new THREE.SphereGeometry(0.26, 10, 8), body);
+  head.position.set(0, 0.28, 0.62);
+  g.add(head);
+  var eyeG = new THREE.SphereGeometry(0.05, 6, 5);
+  var eyeM = new THREE.MeshBasicMaterial({ color: 0x102028 });
+  var e1 = new THREE.Mesh(eyeG, eyeM); e1.position.set(-0.12, 0.36, 0.82); g.add(e1);
+  var e2 = new THREE.Mesh(eyeG, eyeM); e2.position.set(0.12, 0.36, 0.82); g.add(e2);
+  var flipG = new THREE.SphereGeometry(0.18, 6, 5);
+  [[-0.5, 0.42], [0.5, 0.42], [-0.45, -0.42], [0.45, -0.42]].forEach(function (p) {
+    var f = new THREE.Mesh(flipG, body);
+    f.scale.set(1.4, 0.4, 1);
+    f.position.set(p[0], 0.02, p[1]);
+    g.add(f);
+  });
+  g.scale.setScalar(def.scale);
+  g.userData.shellMesh = shell;
+  g.userData.headMesh = head;
+  return g;
+}
+var turtles = [];
+function spawnTurtle(type, lane) {
+  var def = TYPES[type];
+  var t = {
+    type: type, def: def, lane: lane,
+    z: TUNE.spawnZ + Math.random() * 4,
+    hp: def.hp, armor: def.armor,
+    state: 'swim', up: Math.random() < 0.7,
+    phase: Math.random() * def.up,
+    passedBuoy: false, chompT: 0, dieT: 0,
+    mesh: makeTurtleMesh(def)
+  };
+  t.mesh.visible = false;
+  scene.add(t.mesh);
+  turtles.push(t);
+}
+function turtleSpeed(t) {
+  var s = t.def.speed * game.speedMult;
+  var d = defenders[t.lane];
+  if (d && d.kind === 'buoy' && Math.abs(t.z - TUNE.buoyZ) < TUNE.buoyZone) s *= TUNE.buoySlow;
+  return s;
+}
+function hitTurtle(t, fromCrab) {
+  if (t.state === 'die') return;
+  if (t.armor > 0) {
+    t.armor--;
+    sfx.clonk(); buzz(8);
+    floatText(t, 'CLONK!', 'grey');
+    if (t.armor === 0 && t.mesh.userData.shellMesh) t.mesh.userData.shellMesh.material = new THREE.MeshLambertMaterial({ color: t.def.shell === 0x9aa0a3 ? 0x5d6b5d : t.def.shell });
+    spawnSplash(t.mesh.position.x, t.mesh.position.y + 0.4, t.z, 3);
+    return;
+  }
+  t.hp--;
+  if (t.hp <= 0) { killTurtle(t, fromCrab); return; }
+  sfx.bonk(); buzz(8);
+  spawnSplash(t.mesh.position.x, t.mesh.position.y + 0.4, t.z, 4);
+  if (t.state === 'swim') { t.up = false; t.phase = 0; t.mesh.visible = false; spawnRipple(t.mesh.position.x, t.z, false); }
+}
+function killTurtle(t, fromCrab) {
+  t.state = 'die'; t.dieT = 0; t.mesh.visible = true;
+  var now = performance.now() / 1000;
+  game.combo = (now - game.lastKill < 2.5) ? game.combo + 1 : 0;
+  game.lastKill = now;
+  sfx.pop(game.combo); sfx.splash(); buzz(15);
+  spawnSplash(t.mesh.position.x, Math.max(t.mesh.position.y, 0) + 0.3, t.z, 8);
+  spawnRipple(t.mesh.position.x, t.z, true);
+  addShells(t.def.bounty);
+  game.kills++;
+  floatText(t, '+' + t.def.bounty, '');
+  if (game.combo >= 2) floatText(t, 'x' + (game.combo + 1) + '!', 'combo');
+}
+
+/* ============================== defenders =========================== */
+var defenders = [null, null, null, null, null];
+function makeBuoyMesh() {
+  var g = new THREE.Group();
+  var ring = new THREE.Mesh(new THREE.TorusGeometry(0.42, 0.15, 8, 14), new THREE.MeshLambertMaterial({ color: 0xff7a3d }));
+  ring.rotation.x = Math.PI / 2; g.add(ring);
+  var pole = new THREE.Mesh(new THREE.CylinderGeometry(0.04, 0.04, 1.0, 6), new THREE.MeshLambertMaterial({ color: 0x8a5a2b }));
+  pole.position.y = 0.5; g.add(pole);
+  var flag = new THREE.Mesh(new THREE.BoxGeometry(0.36, 0.2, 0.02), new THREE.MeshLambertMaterial({ color: 0xffd23d }));
+  flag.position.set(0.2, 0.9, 0); g.add(flag);
+  var netM = new THREE.MeshBasicMaterial({ color: 0xfff3d6, transparent: true, opacity: 0.28, depthWrite: false });
+  var net = new THREE.Mesh(new THREE.PlaneGeometry(2.6, 0.9), netM);
+  net.position.y = -0.45; g.add(net);
+  return g;
+}
+function makeCrabMesh() {
+  var g = new THREE.Group();
+  var red = new THREE.MeshLambertMaterial({ color: 0xe2504c });
+  var bod = new THREE.Mesh(new THREE.SphereGeometry(0.42, 10, 8), red);
+  bod.scale.set(1.25, 0.7, 1); bod.position.y = 0.3; g.add(bod);
+  var eyeG = new THREE.SphereGeometry(0.07, 6, 5);
+  var eyeM = new THREE.MeshBasicMaterial({ color: 0x102028 });
+  var e1 = new THREE.Mesh(eyeG, eyeM); e1.position.set(-0.16, 0.62, 0.28); g.add(e1);
+  var e2 = new THREE.Mesh(eyeG, eyeM); e2.position.set(0.16, 0.62, 0.28); g.add(e2);
+  var clawG = new THREE.SphereGeometry(0.2, 8, 6);
+  var c1 = new THREE.Mesh(clawG, red); c1.scale.set(1, 0.8, 1.3); c1.position.set(-0.55, 0.32, 0.3); g.add(c1);
+  var c2 = new THREE.Mesh(clawG, red); c2.scale.set(1, 0.8, 1.3); c2.position.set(0.55, 0.32, 0.3); g.add(c2);
+  g.userData.claws = [c1, c2];
+  return g;
+}
+function placeDefender(kind, lane) {
+  var d = { kind: kind, lane: lane, hits: TUNE.buoyHits, tick: 0, anim: 0 };
+  if (kind === 'buoy') {
+    d.mesh = makeBuoyMesh();
+    d.x = laneX(lane, TUNE.buoyZ); d.z = TUNE.buoyZ;
+  } else {
+    d.mesh = makeCrabMesh();
+    d.x = TUNE.laneShoreX[lane]; d.z = TUNE.shoreZ + 0.55;
+    d.mesh.position.y = sandY(d.z) + 0.05;
+  }
+  d.mesh.position.x = d.x; d.mesh.position.z = d.z;
+  scene.add(d.mesh);
+  defenders[lane] = d;
+  sfx.place(); buzz(10);
+  spawnRipple(d.x, d.z, false);
+}
+function removeDefender(lane) {
+  var d = defenders[lane];
+  if (!d) return;
+  scene.remove(d.mesh);
+  defenders[lane] = null;
+}
+
+/* lane slot markers (placement mode) */
+var slotMeshes = [];
+(function () {
+  var geo = new THREE.RingGeometry(0.5, 0.72, 20);
+  geo.rotateX(-Math.PI / 2);
+  for (var i = 0; i < TUNE.lanes; i++) {
+    var m = new THREE.Mesh(geo, new THREE.MeshBasicMaterial({ color: 0x7dffb0, transparent: true, opacity: 0.85, depthWrite: false }));
+    m.position.set(TUNE.laneShoreX[i], 0.1, 0.6);
+    m.visible = false;
+    scene.add(m);
+    slotMeshes.push(m);
+  }
+})();
+
+/* ============================== bonus shells ======================== */
+var bonusShells = [];
+function makeShellMesh() {
+  var g = new THREE.Group();
+  var m = new THREE.Mesh(new THREE.SphereGeometry(0.3, 10, 6, 0, Math.PI * 2, 0, Math.PI / 2), new THREE.MeshLambertMaterial({ color: 0xf5b942 }));
+  m.scale.set(1, 0.7, 1.1);
+  g.add(m);
+  var ridgeM = new THREE.MeshLambertMaterial({ color: 0xc98d1a });
+  for (var i = -1; i <= 1; i++) {
+    var r = new THREE.Mesh(new THREE.BoxGeometry(0.03, 0.16, 0.55), ridgeM);
+    r.position.set(i * 0.14, 0.12, 0);
+    g.add(r);
+  }
+  return g;
+}
+function spawnBonusShell() {
+  var x = (Math.random() * 8 - 4);
+  var z = TUNE.shoreZ + 0.7 + Math.random() * 1.2;
+  var b = { x: x, z: z, life: TUNE.bonusLife, mesh: makeShellMesh() };
+  b.mesh.position.set(x, sandY(z) + 0.08, z);
+  scene.add(b.mesh);
+  bonusShells.push(b);
+  spawnRipple(x, z, false);
+  sfx.shell();
+}
+
+/* ============================== game state ========================== */
+var game = {};
+var els = {
+  shellCount: document.getElementById('shellCount'),
+  waveChip: document.getElementById('waveChip'),
+  castleNum: document.getElementById('castleNum'),
+  castleBar: document.getElementById('castleBar'),
+  castleChip: document.getElementById('castleChip'),
+  banner: document.getElementById('banner'),
+  vignette: document.getElementById('vignette'),
+  cardBuoy: document.getElementById('cardBuoy'),
+  cardCrab: document.getElementById('cardCrab'),
+  placeHint: document.getElementById('placeHint'),
+  title: document.getElementById('titleScreen'),
+  over: document.getElementById('gameOverScreen'),
+  hud: document.getElementById('hud')
+};
+for (var bi = 0; bi < TUNE.castleHP; bi++) els.castleBar.appendChild(document.createElement('i'));
+var castleSegs = els.castleBar.children;
+
+function resetGame() {
+  turtles.forEach(function (t) { scene.remove(t.mesh); });
+  turtles = [];
+  for (var i = 0; i < TUNE.lanes; i++) removeDefender(i);
+  bonusShells.forEach(function (b) { scene.remove(b.mesh); });
+  bonusShells = [];
+  fallingParts.forEach(function (f) { scene.remove(f.mesh); });
+  fallingParts = [];
+  while (castleGroup.children.length) castleGroup.remove(castleGroup.children[0]);
+  castleStages = [[], [], []]; castleCore = [];
+  rebuildCastle();
+  game = {
+    state: 'title', wave: 0, shells: 15, castle: TUNE.castleHP,
+    kills: 0, shellsEarned: 0, speedMult: 1,
+    queue: [], spawnT: 0, spawnGap: 3, calmT: 0, bannerT: 0,
+    dripT: 0, bonusT: TUNE.bonusEvery * 0.6,
+    combo: 0, lastKill: -10, crumbled: 0,
+    placing: null
+  };
+  updateHUD();
+}
+function rebuildCastle() {
+  /* re-run the castle builder */
+  var sandLight = new THREE.MeshLambertMaterial({ color: 0xe8cd93 });
+  var sandDark = new THREE.MeshLambertMaterial({ color: 0xd0b077 });
+  function part(geo, mat, x, y, z, list) {
+    var m = new THREE.Mesh(geo, mat);
+    m.position.set(x, y, z);
+    castleGroup.add(m); list.push(m);
+    return m;
+  }
+  part(new THREE.CylinderGeometry(1.5, 1.9, 0.5, 14), sandDark, 0, 0.22, 0, castleCore);
+  part(new THREE.CylinderGeometry(0.52, 0.62, 0.95, 12), sandLight, 0, 0.9, 0, castleCore);
+  part(new THREE.BoxGeometry(0.85, 0.4, 0.22), sandLight, -0.72, 0.62, 0.35, castleStages[2]);
+  part(new THREE.BoxGeometry(0.85, 0.4, 0.22), sandLight, 0.72, 0.62, 0.35, castleStages[2]);
+  part(new THREE.CylinderGeometry(0.26, 0.3, 0.75, 10), sandLight, -1.05, 0.8, -0.35, castleStages[2]);
+  part(new THREE.CylinderGeometry(0.26, 0.3, 0.75, 10), sandLight, 1.05, 0.8, -0.35, castleStages[2]);
+  part(new THREE.CylinderGeometry(0.28, 0.33, 0.85, 10), sandLight, -1.0, 0.85, 0.55, castleStages[1]);
+  part(new THREE.CylinderGeometry(0.28, 0.33, 0.85, 10), sandLight, 1.0, 0.85, 0.55, castleStages[1]);
+  part(new THREE.ConeGeometry(0.34, 0.4, 10), sandDark, -1.0, 1.47, 0.55, castleStages[1]);
+  part(new THREE.ConeGeometry(0.34, 0.4, 10), sandDark, 1.0, 1.47, 0.55, castleStages[1]);
+  part(new THREE.ConeGeometry(0.62, 0.55, 12), sandDark, 0, 1.62, 0, castleStages[0]);
+  part(new THREE.CylinderGeometry(0.025, 0.025, 0.6, 5), new THREE.MeshLambertMaterial({ color: 0x8a5a2b }), 0, 2.1, 0, castleStages[0]);
+  part(new THREE.BoxGeometry(0.42, 0.24, 0.02), new THREE.MeshLambertMaterial({ color: 0xff7a3d }), 0.23, 2.28, 0, castleStages[0]);
+}
+
+function addShells(n) {
+  game.shells += n;
+  if (n > 0) game.shellsEarned += n;
+  updateHUD();
+}
+function updateHUD() {
+  els.shellCount.textContent = game.shells;
+  els.waveChip.textContent = game.wave > 0 ? 'WAVE ' + game.wave : 'GET READY';
+  els.castleNum.textContent = game.castle;
+  for (var i = 0; i < TUNE.castleHP; i++) castleSegs[i].classList.toggle('lost', i >= game.castle);
+  els.castleBar.classList.toggle('hurt', game.castle <= 3);
+  els.cardBuoy.disabled = game.shells < TUNE.buoyCost && game.placing !== 'buoy';
+  els.cardCrab.disabled = game.shells < TUNE.crabCost && game.placing !== 'crab';
+  els.cardBuoy.classList.toggle('selected', game.placing === 'buoy');
+  els.cardCrab.classList.toggle('selected', game.placing === 'crab');
+}
+function floatText(t, text, cls) {
+  var v = new THREE.Vector3(t.mesh.position.x, t.mesh.position.y + 0.8, t.z);
+  floatTextAt(v, text, cls);
+}
+function floatTextAt(worldPos, text, cls) {
+  var v = worldPos.clone().project(camera);
+  var el = document.createElement('div');
+  el.className = 'float-text' + (cls ? ' ' + cls : '');
+  el.textContent = text;
+  el.style.left = ((v.x * 0.5 + 0.5) * window.innerWidth) + 'px';
+  el.style.top = ((-v.y * 0.5 + 0.5) * window.innerHeight) + 'px';
+  document.body.appendChild(el);
+  setTimeout(function () { el.remove(); }, 950);
+}
+
+/* ============================== waves =============================== */
+function startWave(n) {
+  game.wave = n;
+  game.state = 'banner';
+  game.bannerT = 2.0;
+  var surge = n % 5 === 0;
+  els.banner.textContent = surge ? 'SURGE WAVE!' : 'WAVE ' + n;
+  els.banner.classList.toggle('surge', surge);
+  els.banner.classList.remove('show');
+  void els.banner.offsetWidth;
+  els.banner.classList.add('show');
+  if (surge) sfx.surge(); else sfx.banner();
+
+  var count = Math.min(4 + Math.ceil(n * 1.5), 24);
+  var gap = Math.max(1.1, 3.2 - n * 0.15);
+  if (surge) { count = Math.round(count * 1.7); gap *= 0.65; }
+  var juv = n >= 3 ? Math.min(0.3, 0.1 + 0.05 * (n - 3)) : 0;
+  var snap = n >= 5 ? Math.min(0.25, 0.08 + 0.04 * (n - 5)) : 0;
+  game.queue = [];
+  for (var i = 0; i < count; i++) {
+    var r = Math.random();
+    game.queue.push(r < snap ? 'snapper' : r < snap + juv ? 'juvenile' : 'slider');
+  }
+  game.spawnGap = gap;
+  game.spawnT = 1.2;
+  game.speedMult = Math.min(1.6, 1 + 0.04 * (n - 1));
+  updateHUD();
+}
+function damageCastle(n) {
+  game.castle = Math.max(0, game.castle - n);
+  sfx.chomp(); sfx.alarm(); buzz(35);
+  els.vignette.classList.remove('pulse');
+  void els.vignette.offsetWidth;
+  els.vignette.classList.add('pulse');
+  floatTextAt(new THREE.Vector3(TUNE.castleX, sandY(TUNE.castleZ) + 2, TUNE.castleZ), '-' + n, 'red');
+  var crumbleAt = [7, 4, 2];
+  for (var i = game.crumbled; i < 3; i++) {
+    if (game.castle <= crumbleAt[i]) { crumbleStage(i); game.crumbled = i + 1; }
+  }
+  if (!reducedMotion) {
+    camera.position.x = (Math.random() - 0.5) * 0.3;
+    setTimeout(function () { camera.position.x = 0; }, 90);
+  }
+  updateHUD();
+  if (game.castle <= 0) gameOver();
+}
+function gameOver() {
+  game.state = 'over';
+  game.placing = null;
+  collapseCastle();
+  sfx.lose(); buzz([60, 40, 120]);
+  var wavesSurvived = Math.max(0, game.wave - 1);
+  var best = parseInt(store('turtleTideBest') || '0', 10) || 0;
+  if (wavesSurvived > best) { best = wavesSurvived; store('turtleTideBest', String(best)); }
+  document.getElementById('statWaves').textContent = wavesSurvived;
+  document.getElementById('statKills').textContent = game.kills;
+  document.getElementById('statShells').textContent = game.shellsEarned;
+  document.getElementById('statBest').textContent = best;
+  setTimeout(function () { els.over.hidden = false; }, 1100);
+}
+
+/* ============================== input =============================== */
+var ndc = new THREE.Vector3();
+function toScreen(x, y, z) {
+  ndc.set(x, y, z).project(camera);
+  return { x: (ndc.x * 0.5 + 0.5) * window.innerWidth, y: (-ndc.y * 0.5 + 0.5) * window.innerHeight };
+}
+function setPlacing(kind) {
+  if (game.placing === kind) game.placing = null;
+  else if (kind === 'buoy' && game.shells >= TUNE.buoyCost) game.placing = kind;
+  else if (kind === 'crab' && game.shells >= TUNE.crabCost) game.placing = kind;
+  else game.placing = null;
+  var placing = !!game.placing;
+  els.placeHint.classList.toggle('show', placing);
+  for (var i = 0; i < TUNE.lanes; i++) {
+    slotMeshes[i].visible = placing;
+    slotMeshes[i].material.color.setHex(defenders[i] ? 0x8a9aa0 : 0x7dffb0);
+    slotMeshes[i].material.opacity = defenders[i] ? 0.4 : 0.85;
+  }
+  updateHUD();
+}
+els.cardBuoy.addEventListener('pointerdown', function (e) { e.stopPropagation(); audioInit(); if (game.state !== 'over' && game.state !== 'title') setPlacing('buoy'); });
+els.cardCrab.addEventListener('pointerdown', function (e) { e.stopPropagation(); audioInit(); if (game.state !== 'over' && game.state !== 'title') setPlacing('crab'); });
+
+document.getElementById('soundBtn').addEventListener('pointerdown', function (e) {
+  e.stopPropagation();
+  audioInit();
+  soundOn = !soundOn;
+  store('turtleTideSound', soundOn ? '1' : '0');
+  if (masterGain) masterGain.gain.value = soundOn ? 0.5 : 0;
+  this.innerHTML = soundOn ? '&#128266;' : '&#128263;';
+});
+document.getElementById('soundBtn').innerHTML = soundOn ? '&#128266;' : '&#128263;';
+
+document.getElementById('startBtn').addEventListener('pointerdown', startRun);
+document.getElementById('retryBtn').addEventListener('pointerdown', function () { resetGame(); startRun(); });
+function startRun() {
+  audioInit();
+  els.title.hidden = true;
+  els.over.hidden = true;
+  game.state = 'banner';
+  startWave(1);
+}
+
+renderer.domElement.addEventListener('pointerdown', function (e) {
+  audioInit();
+  if (game.state === 'title' || game.state === 'over') return;
+  var px = e.clientX, py = e.clientY;
+
+  /* placement mode: try lane slots first */
+  if (game.placing) {
+    for (var i = 0; i < TUNE.lanes; i++) {
+      if (defenders[i]) continue;
+      var sp = toScreen(TUNE.laneShoreX[i], 0.1, 0.6);
+      if (Math.hypot(px - sp.x, py - sp.y) < 62) {
+        var cost = game.placing === 'buoy' ? TUNE.buoyCost : TUNE.crabCost;
+        if (game.shells >= cost) {
+          addShells(-cost);
+          placeDefender(game.placing, i);
+        }
+        setPlacing(null);
+        return;
+      }
+    }
+    setPlacing(null); /* tapped elsewhere: cancel, fall through to bonk */
+  }
+
+  /* turtles: nearest tappable head within radius */
+  var bestT = null, bestD = 1e9;
+  for (var j = 0; j < turtles.length; j++) {
+    var t = turtles[j];
+    if (t.state === 'die' || (t.state === 'swim' && !t.up)) continue;
+    var hp2 = toScreen(t.mesh.position.x, t.mesh.position.y + 0.35 * t.def.scale, t.z);
+    var rad = Math.max(44, 780 / Math.max(4, camera.position.z - t.z)) ;
+    var d = Math.hypot(px - hp2.x, py - hp2.y);
+    if (d < rad && d < bestD) { bestD = d; bestT = t; }
+  }
+  if (bestT) { hitTurtle(bestT, false); return; }
+
+  /* bonus shells */
+  for (var k = 0; k < bonusShells.length; k++) {
+    var b = bonusShells[k];
+    var bp = toScreen(b.x, sandY(b.z) + 0.1, b.z);
+    if (Math.hypot(px - bp.x, py - bp.y) < 52) {
+      addShells(TUNE.bonusValue);
+      sfx.shell(); buzz(8);
+      floatTextAt(new THREE.Vector3(b.x, sandY(b.z) + 0.4, b.z), '+' + TUNE.bonusValue, '');
+      scene.remove(b.mesh);
+      bonusShells.splice(k, 1);
+      return;
+    }
+  }
+});
+window.addEventListener('touchmove', function (e) { e.preventDefault(); }, { passive: false });
+document.addEventListener('gesturestart', function (e) { e.preventDefault(); });
+
+/* ============================== main loop =========================== */
+var clock = new THREE.Clock();
+function tick() {
+  requestAnimationFrame(tick);
+  var dt = Math.min(clock.getDelta(), 0.05);
+  var time = clock.elapsedTime;
+  waterUniforms.uTime.value = time;
+
+  foam.position.z = TUNE.shoreZ - 0.3 + Math.sin(time * 0.7) * 0.25;
+  foam.material.opacity = 0.4 + Math.sin(time * 0.7) * 0.15;
+
+  /* ripples / drops / falling castle parts */
+  for (var i = ripples.length - 1; i >= 0; i--) {
+    var r = ripples[i];
+    r.life -= dt;
+    var s = r.mesh.scale.x + r.grow * dt;
+    r.mesh.scale.set(s, 1, s);
+    r.mesh.material.opacity = Math.max(0, r.life / 0.9) * 0.7;
+    if (r.life <= 0) { scene.remove(r.mesh); r.mesh.material.dispose(); ripples.splice(i, 1); }
+  }
+  for (i = drops.length - 1; i >= 0; i--) {
+    var dr = drops[i];
+    dr.life -= dt; dr.vy -= 12 * dt;
+    dr.mesh.position.x += dr.vx * dt; dr.mesh.position.y += dr.vy * dt; dr.mesh.position.z += dr.vz * dt;
+    if (dr.life <= 0) { scene.remove(dr.mesh); drops.splice(i, 1); }
+  }
+  for (i = fallingParts.length - 1; i >= 0; i--) {
+    var fp = fallingParts[i];
+    fp.life -= dt; fp.vy -= 9 * dt;
+    fp.mesh.position.y += fp.vy * dt;
+    fp.mesh.position.x += fp.vx * dt;
+    fp.mesh.rotation.z += fp.vr * dt;
+    if (fp.life <= 0) { castleGroup.remove(fp.mesh); fallingParts.splice(i, 1); }
+  }
+
+  if (game.state === 'banner') {
+    game.bannerT -= dt;
+    if (game.bannerT <= 0) game.state = 'wave';
+  }
+
+  var waveActive = game.state === 'wave';
+  if (waveActive) {
+    /* spawning */
+    if (game.queue.length) {
+      game.spawnT -= dt;
+      if (game.spawnT <= 0) {
+        game.spawnT = game.spawnGap * (0.7 + Math.random() * 0.6);
+        spawnTurtle(game.queue.pop(), Math.floor(Math.random() * TUNE.lanes));
+      }
+    } else if (turtles.length === 0) {
+      game.state = 'calm';
+      game.calmT = 4;
+      addShells(2 + game.wave);
+      floatTextAt(new THREE.Vector3(0, 1.5, 2), 'WAVE CLEAR! +' + (2 + game.wave), 'combo');
+      sfx.banner();
+    }
+    /* shell drip */
+    game.dripT += dt;
+    if (game.dripT >= TUNE.dripEvery) { game.dripT = 0; addShells(1); }
+  }
+  if (game.state === 'calm') {
+    game.calmT -= dt;
+    if (game.calmT <= 0) startWave(game.wave + 1);
+  }
+  if (waveActive || game.state === 'calm') {
+    game.bonusT -= dt;
+    if (game.bonusT <= 0) { game.bonusT = TUNE.bonusEvery * (0.8 + Math.random() * 0.5); spawnBonusShell(); }
+  }
+
+  /* bonus shell life */
+  for (i = bonusShells.length - 1; i >= 0; i--) {
+    var b = bonusShells[i];
+    b.life -= dt;
+    b.mesh.rotation.y += dt * 2;
+    var bs = b.life < 1 ? Math.max(0.2, b.life) : 1;
+    b.mesh.scale.setScalar(bs);
+    if (b.life <= 0) { scene.remove(b.mesh); bonusShells.splice(i, 1); spawnRipple(b.x, b.z, false); }
+  }
+
+  /* turtles */
+  var running = game.state !== 'title' && game.state !== 'over';
+  for (i = turtles.length - 1; i >= 0; i--) {
+    var t = turtles[i];
+    if (t.state === 'die') {
+      t.dieT += dt;
+      t.mesh.rotation.z = Math.min(Math.PI, t.dieT * 5);
+      t.mesh.position.y -= dt * 1.6;
+      t.mesh.visible = true;
+      if (t.dieT > 0.9) { scene.remove(t.mesh); turtles.splice(i, 1); }
+      continue;
+    }
+    if (!running) continue;
+
+    if (t.state === 'swim') {
+      t.z += turtleSpeed(t) * dt;
+      t.phase += dt;
+      var dur = t.up ? t.def.up : t.def.down;
+      if (t.phase >= dur) {
+        t.phase = 0; t.up = !t.up;
+        spawnRipple(laneX(t.lane, t.z), t.z, false);
+        if (t.up) noiseBurst(0.08, 1500, 0.05);
+      }
+      var x = laneX(t.lane, t.z);
+      t.mesh.position.set(x, waterY(x, t.z, time) - 0.12 * t.def.scale, t.z);
+      t.mesh.rotation.set(0, Math.atan2(TUNE.laneShoreX[t.lane] - x, TUNE.shoreZ - t.z) * 0.4, 0);
+      t.mesh.visible = t.up;
+      /* buoy durability: count a pass the moment it crosses the buoy line */
+      var d0 = defenders[t.lane];
+      if (d0 && d0.kind === 'buoy' && !t.passedBuoy && t.z > TUNE.buoyZ) {
+        t.passedBuoy = true;
+        d0.hits--;
+        if (d0.hits <= 0) { spawnRipple(d0.x, d0.z, true); sfx.splash(); removeDefender(t.lane); }
+      }
+      if (t.z >= TUNE.shoreZ) { t.state = 'beach'; t.mesh.visible = true; spawnRipple(t.mesh.position.x, t.z, true); sfx.splash(); }
+    } else if (t.state === 'beach') {
+      t.z += TUNE.crawlSpeed * dt;
+      var bx = lerp(TUNE.laneShoreX[t.lane], TUNE.castleX, clamp((t.z - TUNE.shoreZ) / (TUNE.castleZ - TUNE.shoreZ), 0, 1) * 0.8);
+      t.mesh.position.set(bx, sandY(t.z) + 0.12 * t.def.scale, t.z);
+      t.mesh.rotation.set(0, Math.atan2(TUNE.castleX - bx, TUNE.castleZ - t.z) * 0.5, 0);
+      t.mesh.visible = true;
+      if (t.z >= TUNE.castleZ - 1.3) { t.state = 'chomp'; t.chompT = 1; }
+    } else if (t.state === 'chomp') {
+      t.chompT -= dt;
+      /* gather around the castle, one spot per lane */
+      var tx = TUNE.castleX + (t.lane - 2) * 0.5 + 0.6;
+      var step = TUNE.crawlSpeed * dt;
+      t.mesh.position.x += clamp(tx - t.mesh.position.x, -step, step);
+      var lunge = Math.max(0, Math.sin((1 - t.chompT / TUNE.chompEvery) * Math.PI * 2)) * 0.15;
+      t.mesh.position.z = TUNE.castleZ - 1.3 + lunge;
+      t.mesh.position.y = sandY(t.mesh.position.z) + 0.12 * t.def.scale;
+      t.mesh.rotation.set(0, Math.atan2(TUNE.castleX - t.mesh.position.x, 1.4) * 0.6, 0);
+      if (t.chompT <= 0) { t.chompT = TUNE.chompEvery; damageCastle(1); }
+    }
+  }
+
+  /* defenders */
+  for (i = 0; i < TUNE.lanes; i++) {
+    var d = defenders[i];
+    if (!d) continue;
+    if (d.kind === 'buoy') {
+      d.mesh.position.y = waterY(d.x, d.z, time) + 0.05;
+      d.mesh.rotation.z = Math.sin(time * 1.4 + i) * 0.12;
+    } else if (running) {
+      d.tick += dt;
+      d.anim = Math.max(0, d.anim - dt * 4);
+      var claws = d.mesh.userData.claws;
+      claws[0].scale.setScalar(1 + d.anim * 0.5); claws[1].scale.setScalar(1 + d.anim * 0.5);
+      if (d.tick >= 1 / TUNE.crabDPS) {
+        /* pinch the closest turtle in this lane within reach */
+        var target = null, bd = 1e9;
+        for (var j2 = 0; j2 < turtles.length; j2++) {
+          var tt = turtles[j2];
+          if (tt.lane !== i || tt.state === 'die') continue;
+          if (tt.z < TUNE.shoreZ - TUNE.crabRange) continue;
+          var dz = Math.abs(tt.z - d.z);
+          if (dz < bd) { bd = dz; target = tt; }
+        }
+        if (target) {
+          d.tick = 0; d.anim = 1;
+          hitTurtle(target, true);
+        }
+      }
+    }
+  }
+
+  renderer.render(scene, camera);
+}
+
+window.addEventListener('resize', function () {
+  W = window.innerWidth; H = window.innerHeight;
+  camera.aspect = W / H;
+  camera.updateProjectionMatrix();
+  renderer.setSize(W, H);
+});
+
+resetGame();
+window.__debug = {
+  startRun: startRun,
+  spawnTurtle: spawnTurtle,
+  gameState: function () { return game; },
+  turtleCount: function () { return turtles.length; },
+  slotScreen: function () { return TUNE.laneShoreX.map(function (x) { return toScreen(x, 0.1, 0.6); }); },
+  teleportFirst: function (z) { if (turtles[0]) turtles[0].z = z; }
+};
+tick();
+})();
+</script>
+</body>
+</html>

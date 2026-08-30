@@ -112,7 +112,23 @@ on crabs instead of pure tapping.
   an iPhone 12-class GPU.
 - **Audio**: unlock the WebAudio context on first tap (iOS requirement).
 
-## 8. Demo scope
+## 8. v1.1 — depth placement, upgrades, and the dock
+
+- **Free-depth buoys.** Buoys are no longer pinned near shore: in placement
+  mode the whole lane lights up and the buoy drops wherever you tap (down to
+  z = -18). Deep buoys slow turtles early, before they're a threat; shallow
+  buoys guard the final stretch. One buoy per lane.
+- **Upgrades.** Tap any placed item to pop an upgrade chip above it; tap the
+  chip to buy. Buoy → 15 shells: 65% slow and +12 durability. Crab → 30
+  shells: pinches almost twice as fast. One upgrade tier for now.
+- **The dock.** Clearing a wave earns one free dock piece (badge on the Dock
+  card; they bank). The first piece picks the pier's lane; each later piece
+  extends it ~2.6 units deeper, up to 7 pieces. Every piece is an over-water
+  build slot: a crab placed on the dock covers its own lane *and both
+  neighbors* around its depth, so the dock trades lane coverage for reach —
+  and choosing its lane is the run's biggest decision.
+
+## 9. Demo scope
 
 **v1 demo builds exactly:**
 - Water scene with waves, 5 lanes, sandcastle with 4 damage states

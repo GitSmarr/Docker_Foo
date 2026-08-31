@@ -71,7 +71,8 @@ out of this, or bank shells for another crab?"
 |---|---|---|---|---|
 | **Slider** (basic) | 2 | 1.0× | Steady surface/dive rhythm | Wave 1 |
 | **Juvenile** (fast) | 1 | 1.8× | Small, quick, short surface windows | Wave 3 |
-| **Snapper** (armored) | 4 | 0.7× | Shell soaks hits — first 2 taps bounce off with a *clonk* unless a crab has cracked it | Wave 5 |
+| **Softshell** | 2 | 1.4× swim | Rushes the beach line and digs into the sand — buried, it's an untouchable mound (taps and crabs both useless). Pops its head out ~1.2 s at a time; that's the only hit window, and a non-lethal bonk knocks it straight back under. After 4 peeks it erupts and dashes for the castle at ~2.8× crawl speed | Wave 4 |
+| **Snapper** (armored) | 4 | 0.7× | Shell soaks hits — first 2 taps bounce off with a *clonk*. Bites net buoys on the way past: 3 durability per pass instead of 1 | Wave 5 |
 | **Boss snapper** | 12 | 0.5× | Surge waves only; shoves through/destroys one defender on contact, huge castle damage | Wave 10 |
 
 The armored snapper is the PvZ "bucket zombie" — the unit that forces spending

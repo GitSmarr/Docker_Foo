@@ -305,7 +305,7 @@
 /* ============================== tuning ============================== */
 var TUNE = {
   castleHP: 10, lanes: 5,
-  shoreZ: 1.5, spawnZ: -55, castleZ: 4.2, castleX: -2.0,
+  shoreZ: 1.5, spawnZ: -55, castleZ: 4.7, castleX: -2.2,
   laneShoreX: [-3.2, -1.6, 0, 1.6, 3.2], laneSpread: 5.0,
   dripEvery: 2, chompEvery: 2,
   buoyCost: 10, buoySlow: 0.5, buoyHits: 8, buoyZone: 5, buoyDeepZ: -18,
@@ -316,9 +316,10 @@ var TUNE = {
   crawlSpeed: 1.15
 };
 var TYPES = {
-  slider:   { hp: 2, armor: 0, speed: 4.6, scale: 1.0,  bounty: 3, up: 2.0, down: 1.5, body: 0x4a7c3f, shell: 0x6b5335 },
-  juvenile: { hp: 1, armor: 0, speed: 8.2, scale: 0.72, bounty: 2, up: 1.4, down: 1.0, body: 0x7fb069, shell: 0x8a7040 },
-  snapper:  { hp: 2, armor: 2, speed: 3.2, scale: 1.3,  bounty: 6, up: 2.4, down: 1.6, body: 0x3b4a3a, shell: 0x9aa0a3 }
+  slider:    { hp: 2, armor: 0, speed: 4.6, scale: 1.0,  bounty: 3, up: 2.0, down: 1.5, body: 0x4a7c3f, shell: 0x6b5335 },
+  juvenile:  { hp: 1, armor: 0, speed: 8.2, scale: 0.72, bounty: 2, up: 1.4, down: 1.0, body: 0x7fb069, shell: 0x8a7040 },
+  snapper:   { hp: 2, armor: 2, speed: 3.2, scale: 1.3,  bounty: 6, up: 2.4, down: 1.6, body: 0x3b4a3a, shell: 0x9aa0a3, buoyBite: 3 },
+  softshell: { hp: 2, armor: 0, speed: 6.5, scale: 0.85, bounty: 5, up: 1.5, down: 1.0, body: 0xc59a66, shell: 0xa87f4f, flat: true, burrows: true }
 };
 
 /* ============================== helpers ============================= */
@@ -519,7 +520,7 @@ scene.add(foam);
 /* ============================== sandcastle ========================== */
 var castleGroup = new THREE.Group();
 castleGroup.position.set(TUNE.castleX, sandY(TUNE.castleZ), TUNE.castleZ);
-castleGroup.scale.setScalar(0.62);
+castleGroup.scale.setScalar(0.48);
 scene.add(castleGroup);
 var castleStages = [[], [], []]; /* stage parts that fall at HP 7 / 4 / 2 */
 var castleCore = [];
@@ -554,14 +555,21 @@ function spawnRipple(x, z, big) {
 }
 var dropGeo = new THREE.SphereGeometry(0.09, 5, 4);
 var dropMat = new THREE.MeshBasicMaterial({ color: 0xf0fbff });
+var sandMatPuff = new THREE.MeshBasicMaterial({ color: 0xd8b884 });
 var drops = [];
-function spawnSplash(x, y, z, n) {
+function spawnSplash(x, y, z, n, sandy) {
   for (var i = 0; i < n; i++) {
-    var m = new THREE.Mesh(dropGeo, dropMat);
+    var m = new THREE.Mesh(dropGeo, sandy ? sandMatPuff : dropMat);
     m.position.set(x, y, z);
     scene.add(m);
     drops.push({ mesh: m, vx: (Math.random() - 0.5) * 4, vy: 2.5 + Math.random() * 2.5, vz: (Math.random() - 0.5) * 4, life: 0.6 });
   }
+}
+var moundGeo = new THREE.SphereGeometry(0.5, 8, 6);
+function makeMound() {
+  var m = new THREE.Mesh(moundGeo, new THREE.MeshLambertMaterial({ color: 0xc8a468 }));
+  m.scale.set(1.7, 0.5, 1.4);
+  return m;
 }
 
 /* ============================== turtles ============================= */
@@ -574,12 +582,18 @@ function makeTurtleMesh(def) {
   var body = new THREE.MeshLambertMaterial({ color: def.body });
   var shellM = new THREE.MeshLambertMaterial({ color: def.shell });
   var shell = new THREE.Mesh(new THREE.SphereGeometry(0.5, 12, 9), shellM);
-  shell.scale.set(1, 0.55, 1.15);
+  shell.scale.set(def.flat ? 1.08 : 1, def.flat ? 0.3 : 0.55, def.flat ? 1.25 : 1.15);
   shell.position.y = 0.1;
   g.add(shell);
   var head = new THREE.Mesh(new THREE.SphereGeometry(0.26, 10, 8), body);
   head.position.set(0, 0.28, 0.62);
   g.add(head);
+  if (def.flat) { /* softshells get a snorkel nose */
+    var nose = new THREE.Mesh(new THREE.ConeGeometry(0.07, 0.2, 6), body);
+    nose.rotation.x = Math.PI / 2;
+    nose.position.set(0, 0.3, 0.9);
+    g.add(nose);
+  }
   var eyeG = new THREE.SphereGeometry(0.05, 6, 5);
   var eyeM = new THREE.MeshBasicMaterial({ color: 0x102028 });
   var e1 = new THREE.Mesh(eyeG, eyeM); e1.position.set(-0.12, 0.36, 0.82); g.add(e1);
@@ -606,6 +620,7 @@ function spawnTurtle(type, lane) {
     state: 'swim', up: Math.random() < 0.7,
     phase: Math.random() * def.up,
     passedBuoy: false, chompT: 0, dieT: 0,
+    pops: 0, peek: false, burrowT: 0, dashMult: 1, mound: null,
     mesh: makeTurtleMesh(def)
   };
   t.mesh.visible = false;
@@ -631,11 +646,13 @@ function hitTurtle(t, fromCrab) {
   t.hp--;
   if (t.hp <= 0) { killTurtle(t, fromCrab); return; }
   sfx.bonk(); buzz(8);
-  spawnSplash(t.mesh.position.x, t.mesh.position.y + 0.4, t.z, 4);
+  spawnSplash(t.mesh.position.x, t.mesh.position.y + 0.4, t.z, 4, t.state === 'burrow');
   if (t.state === 'swim') { t.up = false; t.phase = 0; t.mesh.visible = false; spawnRipple(t.mesh.position.x, t.z, false); }
+  if (t.state === 'burrow') { t.peek = false; t.mesh.visible = false; t.burrowT = 2.2; }
 }
 function killTurtle(t, fromCrab) {
   t.state = 'die'; t.dieT = 0; t.mesh.visible = true;
+  if (t.mound) { scene.remove(t.mound); t.mound = null; }
   var now = performance.now() / 1000;
   game.combo = (now - game.lastKill < 2.5) ? game.combo + 1 : 0;
   game.lastKill = now;
@@ -866,7 +883,7 @@ for (var bi = 0; bi < TUNE.castleHP; bi++) els.castleBar.appendChild(document.cr
 var castleSegs = els.castleBar.children;
 
 function resetGame() {
-  turtles.forEach(function (t) { scene.remove(t.mesh); });
+  turtles.forEach(function (t) { scene.remove(t.mesh); if (t.mound) scene.remove(t.mound); });
   turtles = [];
   while (defenders.length) removeDefender(defenders[0]);
   dock.pieces.forEach(function (p) { scene.remove(p.mesh); });
@@ -968,11 +985,15 @@ function startWave(n) {
   var gap = Math.max(1.1, 3.2 - n * 0.15);
   if (surge) { count = Math.round(count * 1.7); gap *= 0.65; }
   var juv = n >= 3 ? Math.min(0.3, 0.1 + 0.05 * (n - 3)) : 0;
+  var soft = n >= 4 ? Math.min(0.22, 0.08 + 0.04 * (n - 4)) : 0;
   var snap = n >= 5 ? Math.min(0.25, 0.08 + 0.04 * (n - 5)) : 0;
   game.queue = [];
   for (var i = 0; i < count; i++) {
     var r = Math.random();
-    game.queue.push(r < snap ? 'snapper' : r < snap + juv ? 'juvenile' : 'slider');
+    game.queue.push(
+      r < snap ? 'snapper' :
+      r < snap + soft ? 'softshell' :
+      r < snap + soft + juv ? 'juvenile' : 'slider');
   }
   game.spawnGap = gap;
   game.spawnT = 1.2;
@@ -1173,7 +1194,7 @@ renderer.domElement.addEventListener('pointerdown', function (e) {
   var bestT = null, bestD = 1e9;
   for (var j = 0; j < turtles.length; j++) {
     var t = turtles[j];
-    if (t.state === 'die' || (t.state === 'swim' && !t.up)) continue;
+    if (t.state === 'die' || (t.state === 'swim' && !t.up) || (t.state === 'burrow' && !t.peek)) continue;
     var hp2 = toScreen(t.mesh.position.x, t.mesh.position.y + 0.35 * t.def.scale, t.z);
     var rad = Math.max(44, 780 / Math.max(4, camera.position.z - t.z)) ;
     var d = Math.hypot(px - hp2.x, py - hp2.y);
@@ -1321,12 +1342,56 @@ function tick() {
       var b0 = laneBuoy(t.lane);
       if (b0 && !t.passedBuoy && t.z > b0.z) {
         t.passedBuoy = true;
-        b0.hits--;
+        b0.hits -= t.def.buoyBite || 1;
+        if (t.def.buoyBite) { floatTextAt(new THREE.Vector3(b0.x, 0.6, b0.z), 'CRUNCH!', 'grey'); sfx.clonk(); }
         if (b0.hits <= 0) { spawnRipple(b0.x, b0.z, true); sfx.splash(); removeDefender(b0); }
       }
-      if (t.z >= TUNE.shoreZ) { t.state = 'beach'; t.mesh.visible = true; spawnRipple(t.mesh.position.x, t.z, true); sfx.splash(); }
+      if (t.z >= TUNE.shoreZ) {
+        if (t.def.burrows) {
+          /* softshell: dig in right at the beach line */
+          t.state = 'burrow'; t.peek = false; t.pops = 0; t.burrowT = 1.4;
+          t.bx = clamp(TUNE.laneShoreX[t.lane] + (Math.random() - 0.5) * 0.5, -3.0, 3.0);
+          t.bz = TUNE.shoreZ + 0.2 + Math.random() * 0.3;
+          t.z = t.bz;
+          t.mesh.visible = false;
+          t.mound = makeMound();
+          t.mound.position.set(t.bx, sandY(t.bz) + 0.04, t.bz);
+          scene.add(t.mound);
+          spawnSplash(t.bx, sandY(t.bz) + 0.3, t.bz, 6, true);
+          spawnRipple(t.bx, TUNE.shoreZ, true);
+          sfx.splash();
+        } else {
+          t.state = 'beach'; t.mesh.visible = true; spawnRipple(t.mesh.position.x, t.z, true); sfx.splash();
+        }
+      }
+    } else if (t.state === 'burrow') {
+      t.burrowT -= dt;
+      if (t.peek) {
+        /* head out of the sand, tappable */
+        t.mesh.position.set(t.bx, sandY(t.bz) - 0.12 * t.def.scale + Math.sin(time * 6) * 0.02, t.bz);
+        t.mesh.rotation.set(0, 0, 0);
+        if (t.burrowT <= 0) {
+          t.peek = false;
+          spawnSplash(t.bx, sandY(t.bz) + 0.2, t.bz, 4, true);
+          if (t.pops >= 4) {
+            /* enough hiding: dash for the castle */
+            t.state = 'beach'; t.dashMult = 2.8;
+            t.mesh.visible = true;
+            if (t.mound) { scene.remove(t.mound); t.mound = null; }
+            sfx.alarm();
+          } else {
+            t.mesh.visible = false;
+            t.burrowT = 2.2;
+          }
+        }
+      } else if (t.burrowT <= 0) {
+        t.peek = true; t.pops++; t.burrowT = 1.2;
+        t.mesh.visible = true;
+        spawnSplash(t.bx, sandY(t.bz) + 0.2, t.bz, 3, true);
+        noiseBurst(0.07, 700, 0.08);
+      }
     } else if (t.state === 'beach') {
-      t.z += TUNE.crawlSpeed * dt;
+      t.z += TUNE.crawlSpeed * t.dashMult * dt;
       var bx = lerp(TUNE.laneShoreX[t.lane], TUNE.castleX, clamp((t.z - TUNE.shoreZ) / (TUNE.castleZ - TUNE.shoreZ), 0, 1) * 0.8);
       t.mesh.position.set(bx, sandY(t.z) + 0.12 * t.def.scale, t.z);
       t.mesh.rotation.set(0, Math.atan2(TUNE.castleX - bx, TUNE.castleZ - t.z) * 0.5, 0);
@@ -1363,7 +1428,7 @@ function tick() {
         var target = null, bd = 1e9;
         for (var j2 = 0; j2 < turtles.length; j2++) {
           var tt = turtles[j2];
-          if (tt.state === 'die') continue;
+          if (tt.state === 'die' || (tt.state === 'burrow' && !tt.peek)) continue;
           if (d.onDock) {
             if (Math.abs(tt.lane - dock.lane) > 1) continue;
             if (Math.abs(tt.z - d.z) > TUNE.dockCrabZone) continue;
@@ -1407,6 +1472,8 @@ window.__debug = {
   turtleCount: function () { return turtles.length; },
   slotScreen: function () { return TUNE.laneShoreX.map(function (x) { return toScreen(x, 0.1, 0.6); }); },
   teleportFirst: function (z) { if (turtles[0]) turtles[0].z = z; },
+  turtleStates: function () { return turtles.map(function (t) { return { type: t.type, state: t.state, z: Math.round(t.z * 10) / 10, peek: t.peek, pops: t.pops, hp: t.hp }; }); },
+  headScreen: function (i) { var t = turtles[i]; return t ? toScreen(t.mesh.position.x, t.mesh.position.y + 0.35 * t.def.scale, t.mesh.position.z) : null; },
   grantDock: function (n) { pendingDock = n; updateHUD(); },
   dockInfo: function () { return { lane: dock.lane, pieces: dock.pieces.length, pending: pendingDock }; },
   defenderInfo: function () { return defenders.map(function (d) { return { kind: d.kind, lane: d.lane, z: d.z, level: d.level, onDock: !!d.onDock }; }); },

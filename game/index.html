@@ -110,6 +110,7 @@
     box-shadow: 0 2px 0 var(--accent-deep);
   }
   .card .badge[hidden] { display: none; }
+  .card[hidden] { display: none; }
   #upChip {
     position: fixed; transform: translate(-50%, -130%);
     pointer-events: auto; z-index: 5;
@@ -258,6 +259,10 @@
       <span class="cost">FREE</span>
       <span class="badge" id="dockCount" hidden>0</span>
     </button>
+    <button class="card" id="cardDog" aria-label="Buy a dock dog, costs 40 shells, patrols the dock barking at turtles">
+      <svg viewBox="0 0 48 40" aria-hidden="true"><ellipse cx="26" cy="28" rx="12" ry="7" fill="#d9c29a"/><circle cx="13" cy="20" r="7" fill="#d9c29a"/><path d="M8 14l-2-6 6 3zM17 14l2-6-6 3z" fill="#8a6844"/><circle cx="11" cy="19" r="1.4" fill="#143a47"/><circle cx="16" cy="19" r="1.4" fill="#143a47"/><ellipse cx="13" cy="24" rx="2.6" ry="1.8" fill="#8a6844"/><path d="M37 24c3-2 5-6 4-9" stroke="#d9c29a" stroke-width="3" fill="none" stroke-linecap="round"/></svg>
+      <span class="cost"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3C7 3 3 8 3 13c0 4 3.5 8 9 8s9-4 9-8c0-5-4-10-9-10z" fill="#f5b942" stroke="#c98d1a" stroke-width="2"/></svg>40</span>
+    </button>
     <button class="card" id="cardBuoy" aria-label="Place net buoy, costs 10 shells">
       <svg viewBox="0 0 48 40" aria-hidden="true"><ellipse cx="24" cy="30" rx="15" ry="7" fill="none" stroke="#e05a1e" stroke-width="5"/><line x1="24" y1="27" x2="24" y2="8" stroke="#8a5a2b" stroke-width="3"/><path d="M24 8h12l-4 4 4 4H24z" fill="#ff7a3d"/></svg>
       <span class="cost"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3C7 3 3 8 3 13c0 4 3.5 8 9 8s9-4 9-8c0-5-4-10-9-10z" fill="#f5b942" stroke="#c98d1a" stroke-width="2"/></svg>10</span>
@@ -312,6 +317,8 @@ var TUNE = {
   crabCost: 25, crabDPS: 1, crabRange: 8,
   buoyUpCost: 15, crabUpCost: 30,
   dockPieceLen: 2.6, dockMax: 7, dockCrabZone: 4.5,
+  dogCost: 40, dogUpCost: 25, dogSpeed: 3.8, dogBarkEvery: 0.9,
+  dogRadius: 3.2, dogSlow: 0.6, dogSlowT: 2, dogMarkT: 6,
   bonusEvery: 15, bonusLife: 4, bonusValue: 5,
   crawlSpeed: 1.15
 };
@@ -621,6 +628,7 @@ function spawnTurtle(type, lane) {
     phase: Math.random() * def.up,
     passedBuoy: false, chompT: 0, dieT: 0,
     pops: 0, peek: false, burrowT: 0, dashMult: 1, mound: null,
+    markedT: 0, barkSlowT: 0, marker: null,
     mesh: makeTurtleMesh(def)
   };
   t.mesh.visible = false;
@@ -631,6 +639,7 @@ function turtleSpeed(t) {
   var s = t.def.speed * game.speedMult;
   var b = laneBuoy(t.lane);
   if (b && Math.abs(t.z - b.z) < TUNE.buoyZone) s *= (b.level >= 2 ? 0.35 : TUNE.buoySlow);
+  if (t.barkSlowT > 0) s *= (t.barkSlowAmt || TUNE.dogSlow);
   return s;
 }
 function hitTurtle(t, fromCrab) {
@@ -653,6 +662,7 @@ function hitTurtle(t, fromCrab) {
 function killTurtle(t, fromCrab) {
   t.state = 'die'; t.dieT = 0; t.mesh.visible = true;
   if (t.mound) { scene.remove(t.mound); t.mound = null; }
+  if (t.marker) { scene.remove(t.marker); t.marker = null; }
   var now = performance.now() / 1000;
   game.combo = (now - game.lastKill < 2.5) ? game.combo + 1 : 0;
   game.lastKill = now;
@@ -776,6 +786,54 @@ function buildDockPiece(lane) {
   spawnRipple(mesh.position.x, mesh.position.z, true);
 }
 
+function makeDogMesh() {
+  var g = new THREE.Group();
+  var fur = new THREE.MeshLambertMaterial({ color: 0xd9c29a });
+  var dark = new THREE.MeshLambertMaterial({ color: 0x8a6844 });
+  var body = new THREE.Mesh(new THREE.SphereGeometry(0.22, 8, 6), fur);
+  body.scale.set(1, 0.85, 1.7);
+  body.position.y = 0.24;
+  g.add(body);
+  var head = new THREE.Mesh(new THREE.SphereGeometry(0.16, 8, 6), fur);
+  head.position.set(0, 0.44, 0.32);
+  g.add(head);
+  var snout = new THREE.Mesh(new THREE.SphereGeometry(0.07, 6, 5), dark);
+  snout.position.set(0, 0.4, 0.46);
+  g.add(snout);
+  var earG = new THREE.ConeGeometry(0.05, 0.12, 5);
+  var e1 = new THREE.Mesh(earG, dark); e1.position.set(-0.09, 0.58, 0.28); g.add(e1);
+  var e2 = new THREE.Mesh(earG, dark); e2.position.set(0.09, 0.58, 0.28); g.add(e2);
+  var eyeG = new THREE.SphereGeometry(0.03, 5, 4);
+  var eyeM = new THREE.MeshBasicMaterial({ color: 0x102028 });
+  var y1 = new THREE.Mesh(eyeG, eyeM); y1.position.set(-0.07, 0.48, 0.44); g.add(y1);
+  var y2 = new THREE.Mesh(eyeG, eyeM); y2.position.set(0.07, 0.48, 0.44); g.add(y2);
+  var tail = new THREE.Mesh(new THREE.CylinderGeometry(0.03, 0.045, 0.24, 5), fur);
+  tail.position.set(0, 0.42, -0.36);
+  tail.rotation.x = -0.7;
+  g.add(tail);
+  var legG = new THREE.CylinderGeometry(0.04, 0.04, 0.18, 5);
+  [[-0.11, 0.22], [0.11, 0.22], [-0.11, -0.22], [0.11, -0.22]].forEach(function (lp) {
+    var l = new THREE.Mesh(legG, fur);
+    l.position.set(lp[0], 0.09, lp[1]);
+    g.add(l);
+  });
+  g.userData.tail = tail;
+  return g;
+}
+function buyDog() {
+  var d = { kind: 'dog', lane: dock.lane, level: 1, z: 1.0, dir: -1, barkT: 0, mesh: makeDogMesh() };
+  d.x = laneX(dock.lane, d.z);
+  d.mesh.position.set(d.x, DOCK_Y + 0.05, d.z);
+  scene.add(d.mesh);
+  defenders.push(d);
+  sfx.place(); buzz(10);
+  floatTextAt(new THREE.Vector3(d.x, DOCK_Y + 1, d.z), 'WOOF!', 'combo');
+  return d;
+}
+function dockDog() { for (var i = 0; i < defenders.length; i++) if (defenders[i].kind === 'dog') return defenders[i]; return null; }
+var markerGeo = new THREE.ConeGeometry(0.16, 0.34, 6);
+function sfxYip() { tone(1000, 0.07, 'square', 0.12, 700); tone(1250, 0.08, 'square', 0.1, 800, 0.09); }
+
 /* placement markers: shore rings for crabs, lane strips for buoys,
    ghost planks for dock pieces, rings on open dock slots */
 var slotMeshes = [], laneStrips = [];
@@ -873,6 +931,7 @@ var els = {
   cardBuoy: document.getElementById('cardBuoy'),
   cardCrab: document.getElementById('cardCrab'),
   cardDock: document.getElementById('cardDock'),
+  cardDog: document.getElementById('cardDog'),
   dockCount: document.getElementById('dockCount'),
   placeHint: document.getElementById('placeHint'),
   title: document.getElementById('titleScreen'),
@@ -883,7 +942,7 @@ for (var bi = 0; bi < TUNE.castleHP; bi++) els.castleBar.appendChild(document.cr
 var castleSegs = els.castleBar.children;
 
 function resetGame() {
-  turtles.forEach(function (t) { scene.remove(t.mesh); if (t.mound) scene.remove(t.mound); });
+  turtles.forEach(function (t) { scene.remove(t.mesh); if (t.mound) scene.remove(t.mound); if (t.marker) scene.remove(t.marker); });
   turtles = [];
   while (defenders.length) removeDefender(defenders[0]);
   dock.pieces.forEach(function (p) { scene.remove(p.mesh); });
@@ -947,6 +1006,8 @@ function updateHUD() {
   els.cardBuoy.disabled = game.shells < TUNE.buoyCost && game.placing !== 'buoy';
   els.cardCrab.disabled = game.shells < TUNE.crabCost && game.placing !== 'crab';
   els.cardDock.disabled = (pendingDock < 1 || dock.pieces.length >= TUNE.dockMax) && game.placing !== 'dock';
+  els.cardDog.disabled = game.shells < TUNE.dogCost || !dock.pieces.length || !!dockDog();
+  els.cardDog.hidden = !!dockDog();
   els.cardBuoy.classList.toggle('selected', game.placing === 'buoy');
   els.cardCrab.classList.toggle('selected', game.placing === 'crab');
   els.cardDock.classList.toggle('selected', game.placing === 'dock');
@@ -1060,7 +1121,7 @@ function nearestLane(x, z) {
 /* upgrade chip: tap a placed item to reveal, tap the chip to buy */
 var upTarget = null, upTimer = 0;
 var upChip = document.getElementById('upChip');
-function upgradeCost(d) { return d.kind === 'buoy' ? TUNE.buoyUpCost : TUNE.crabUpCost; }
+function upgradeCost(d) { return d.kind === 'buoy' ? TUNE.buoyUpCost : d.kind === 'dog' ? TUNE.dogUpCost : TUNE.crabUpCost; }
 function hideUpChip() { upTarget = null; upChip.hidden = true; }
 function refreshUpChip() {
   if (!upTarget) return;
@@ -1115,6 +1176,15 @@ function setPlacing(kind) {
 els.cardBuoy.addEventListener('pointerdown', function (e) { e.stopPropagation(); audioInit(); if (game.state !== 'over' && game.state !== 'title') setPlacing('buoy'); });
 els.cardCrab.addEventListener('pointerdown', function (e) { e.stopPropagation(); audioInit(); if (game.state !== 'over' && game.state !== 'title') setPlacing('crab'); });
 els.cardDock.addEventListener('pointerdown', function (e) { e.stopPropagation(); audioInit(); if (game.state !== 'over' && game.state !== 'title') setPlacing('dock'); });
+els.cardDog.addEventListener('pointerdown', function (e) {
+  e.stopPropagation(); audioInit();
+  if (game.state === 'over' || game.state === 'title') return;
+  if (game.shells < TUNE.dogCost || !dock.pieces.length || dockDog()) return;
+  addShells(-TUNE.dogCost);
+  buyDog();
+  setPlacing(null);
+  updateHUD();
+});
 
 document.getElementById('soundBtn').addEventListener('pointerdown', function (e) {
   e.stopPropagation();
@@ -1325,6 +1395,9 @@ function tick() {
     }
     if (!running) continue;
 
+    if (t.markedT > 0) t.markedT -= dt;
+    if (t.barkSlowT > 0) t.barkSlowT -= dt;
+    if (t.marker && t.state !== 'swim') t.marker.visible = false;
     if (t.state === 'swim') {
       t.z += turtleSpeed(t) * dt;
       t.phase += dt;
@@ -1338,6 +1411,18 @@ function tick() {
       t.mesh.position.set(x, waterY(x, t.z, time) - 0.12 * t.def.scale, t.z);
       t.mesh.rotation.set(0, Math.atan2(TUNE.laneShoreX[t.lane] - x, TUNE.shoreZ - t.z) * 0.4, 0);
       t.mesh.visible = t.up;
+      /* dog-marked turtles carry a marker buoy while submerged */
+      if (t.markedT > 0 && !t.up) {
+        if (!t.marker) {
+          t.marker = new THREE.Mesh(markerGeo, new THREE.MeshLambertMaterial({ color: 0xff7a3d }));
+          scene.add(t.marker);
+        }
+        t.marker.visible = true;
+        t.marker.position.set(x, waterY(x, t.z, time) + 0.2, t.z);
+        t.marker.rotation.z = Math.sin(time * 3 + t.lane) * 0.2;
+      } else if (t.marker) {
+        t.marker.visible = false;
+      }
       /* buoy durability: count a pass the moment it crosses the buoy line */
       var b0 = laneBuoy(t.lane);
       if (b0 && !t.passedBuoy && t.z > b0.z) {
@@ -1417,6 +1502,35 @@ function tick() {
     if (d.kind === 'buoy') {
       d.mesh.position.y = waterY(d.x, d.z, time) + 0.05;
       d.mesh.rotation.z = Math.sin(time * 1.4 + d.lane) * 0.12;
+    } else if (d.kind === 'dog') {
+      if (running && dock.pieces.length) {
+        var spd = d.level >= 2 ? TUNE.dogSpeed * 1.45 : TUNE.dogSpeed;
+        var zTip = dockPieceZ(dock.pieces.length - 1) - TUNE.dockPieceLen * 0.3;
+        d.z += d.dir * spd * dt;
+        if (d.z < zTip) { d.z = zTip; d.dir = 1; }
+        if (d.z > 1.0) { d.z = 1.0; d.dir = -1; }
+        d.x = laneX(dock.lane, d.z);
+        d.mesh.position.set(d.x, DOCK_Y + 0.05 + Math.abs(Math.sin(time * 10)) * 0.05, d.z);
+        d.mesh.rotation.y = fanAngle(dock.lane, d.z) + (d.dir < 0 ? 0 : Math.PI);
+        d.mesh.userData.tail.rotation.z = Math.sin(time * 14) * 0.5;
+        d.barkT += dt;
+        if (d.barkT >= TUNE.dogBarkEvery) {
+          d.barkT = 0;
+          var radius = d.level >= 2 ? TUNE.dogRadius * 1.4 : TUNE.dogRadius;
+          var slow = d.level >= 2 ? 0.45 : TUNE.dogSlow;
+          var hitAny = false;
+          for (var jb = 0; jb < turtles.length; jb++) {
+            var tb = turtles[jb];
+            if (tb.state !== 'swim' || Math.abs(tb.lane - dock.lane) > 1) continue;
+            if (Math.abs(tb.z - d.z) > radius) continue;
+            tb.markedT = d.level >= 2 ? TUNE.dogMarkT + 3 : TUNE.dogMarkT;
+            tb.barkSlowT = TUNE.dogSlowT;
+            tb.barkSlowAmt = slow;
+            hitAny = true;
+          }
+          if (hitAny) sfxYip();
+        }
+      }
     } else if (running) {
       d.tick += dt;
       d.anim = Math.max(0, d.anim - dt * 4);
@@ -1472,7 +1586,7 @@ window.__debug = {
   turtleCount: function () { return turtles.length; },
   slotScreen: function () { return TUNE.laneShoreX.map(function (x) { return toScreen(x, 0.1, 0.6); }); },
   teleportFirst: function (z) { if (turtles[0]) turtles[0].z = z; },
-  turtleStates: function () { return turtles.map(function (t) { return { type: t.type, state: t.state, z: Math.round(t.z * 10) / 10, peek: t.peek, pops: t.pops, hp: t.hp }; }); },
+  turtleStates: function () { return turtles.map(function (t) { return { type: t.type, state: t.state, z: Math.round(t.z * 10) / 10, peek: t.peek, pops: t.pops, hp: t.hp, up: t.up, marked: t.markedT > 0 }; }); },
   headScreen: function (i) { var t = turtles[i]; return t ? toScreen(t.mesh.position.x, t.mesh.position.y + 0.35 * t.def.scale, t.mesh.position.z) : null; },
   grantDock: function (n) { pendingDock = n; updateHUD(); },
   dockInfo: function () { return { lane: dock.lane, pieces: dock.pieces.length, pending: pendingDock }; },

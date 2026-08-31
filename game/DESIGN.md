@@ -128,6 +128,14 @@ on crabs instead of pure tapping.
   build slot: a crab placed on the dock covers its own lane *and both
   neighbors* around its depth, so the dock trades lane coverage for reach —
   and choosing its lane is the run's biggest decision.
+- **The dock dog** (40 shells, one per dock). A little dog that runs the
+  pier end to end, barking as it goes. Each bark briefly slows swimming
+  turtles near it (dock lane ± 1) and **marks** them for ~6 s: a marked
+  turtle carries an orange marker buoy even while submerged, so you never
+  lose track of it in the dog's stretch of water. Because the patrol spans
+  the whole pier, every dock piece you add extends how early turtles get
+  tagged and slowed — dock length is the dog's range. Upgrade (25): faster
+  runs, wider bark, stronger slow, longer marks.
 
 ## 9. Demo scope
 

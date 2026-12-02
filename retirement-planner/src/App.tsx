@@ -103,6 +103,8 @@ export default function App() {
     window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light',
   );
   const fileInput = useRef<HTMLInputElement>(null);
+  const [confirmReset, setConfirmReset] = useState(false);
+  const [message, setMessage] = useState<string | null>(null);
 
   useEffect(() => {
     localStorage.setItem(STORAGE_KEY, JSON.stringify(plan));
@@ -154,8 +156,9 @@ export default function App() {
     if (!file) return;
     try {
       setPlan(hydrate(JSON.parse(await file.text())));
+      setMessage(null);
     } catch {
-      alert('That file is not a saved plan.');
+      setMessage('That file is not a saved plan.');
     }
   };
 
@@ -178,12 +181,23 @@ export default function App() {
           <button type="button" onClick={exportPlan}>Save</button>
           <button type="button" onClick={() => fileInput.current?.click()}>Load</button>
           <input ref={fileInput} type="file" accept="application/json" hidden onChange={(e) => { void importPlan(e.target.files?.[0]); e.target.value = ''; }} />
-          <button type="button" onClick={() => { if (confirm('Replace your plan with the example plan?')) setPlan(DEFAULT_PLAN); }}>Reset</button>
+          <button
+            type="button"
+            onBlur={() => setConfirmReset(false)}
+            onClick={() => {
+              if (confirmReset) setPlan(DEFAULT_PLAN);
+              setConfirmReset(!confirmReset);
+            }}
+          >
+            {confirmReset ? 'Click again to reset' : 'Reset'}
+          </button>
           <button type="button" aria-label="Toggle dark mode" onClick={() => setTheme(theme === 'dark' ? 'light' : 'dark')}>
             {theme === 'dark' ? 'Light' : 'Dark'}
           </button>
         </div>
       </header>
+
+      {message && <p className="notes" role="alert">{message}</p>}
 
       <div className="layout">
         <aside>

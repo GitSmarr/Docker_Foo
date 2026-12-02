@@ -1,12 +1,12 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { BalanceChart, CashFlowChart, OutlookChart, TaxChart } from './components/Charts';
+import { BalanceChart, CashFlowChart, OutlookChart, TaxChart, WhenChart } from './components/Charts';
 import { Segmented } from './components/fields';
 import { Inputs } from './components/Inputs';
 import { Method } from './components/Method';
 import { YearTable } from './components/YearTable';
 import { DEFAULT_PLAN } from './engine/defaults';
 import { medianPath } from './engine/market';
-import type { MonteCarloResult } from './engine/montecarlo';
+import type { AgePoint, MonteCarloResult } from './engine/montecarlo';
 import { simulate } from './engine/simulate';
 import type { Plan } from './engine/types';
 import { money, moneyShort, pct } from './format';
@@ -24,6 +24,7 @@ function hydrate(raw: unknown): Plan {
     incomes: Array.isArray(p.incomes) ? p.incomes : [],
     home: { ...DEFAULT_PLAN.home, ...p.home },
     events: Array.isArray(p.events) ? p.events : [],
+    partTime: { ...DEFAULT_PLAN.partTime, ...p.partTime },
     socialSecurity: { ...DEFAULT_PLAN.socialSecurity, ...p.socialSecurity },
     spending: { ...DEFAULT_PLAN.spending, ...p.spending },
     market: { ...DEFAULT_PLAN.market, ...p.market },
@@ -48,7 +49,7 @@ function load(): Plan {
   }
 }
 
-function useWorker<T>(kind: 'mc' | 'safe', plan: Plan | null, delay: number): T | null {
+function useWorker<T>(kind: 'mc' | 'safe' | 'ages', plan: Plan | null, delay: number): T | null {
   const [result, setResult] = useState<{ plan: Plan; value: T } | null>(null);
   const worker = useRef<Worker | null>(null);
   const latest = useRef(0);
@@ -73,9 +74,10 @@ function useWorker<T>(kind: 'mc' | 'safe', plan: Plan | null, delay: number): T 
   return plan && result ? result.value : null;
 }
 
-type Tab = 'outlook' | 'balances' | 'cash' | 'taxes' | 'table' | 'method';
+type Tab = 'outlook' | 'when' | 'balances' | 'cash' | 'taxes' | 'table' | 'method';
 const TABS: { value: Tab; label: string }[] = [
   { value: 'outlook', label: 'Outlook' },
+  { value: 'when', label: 'When can I retire?' },
   { value: 'balances', label: 'Balances' },
   { value: 'cash', label: 'Income' },
   { value: 'taxes', label: 'Taxes' },
@@ -122,6 +124,8 @@ export default function App() {
     return simulate(valid, medianPath(valid.market, years), YEAR);
   }, [valid, profile.endAge, profile.currentAge]);
   const mc = useWorker<MonteCarloResult>('mc', valid, 200);
+
+  const curve = useWorker<AgePoint[]>('ages', tab === 'when' ? valid : null, 300);
 
   // Safe spending does not depend on the spending amount itself, so keep it while that changes.
   const safeKey = JSON.stringify({ ...valid, spending: { ...valid.spending, annual: 0 } });
@@ -277,6 +281,12 @@ export default function App() {
           </nav>
 
           {tab === 'outlook' && (mc ? <OutlookChart mc={mc} retirementAge={profile.retirementAge} /> : <div className="chart loading">Simulating…</div>)}
+          {tab === 'when' &&
+            (curve ? (
+              <WhenChart curve={curve} retirementAge={profile.retirementAge} onPick={(age) => setPlan({ ...plan, profile: { ...plan.profile, retirementAge: age } })} />
+            ) : (
+              <div className="chart loading">Trying every retirement age…</div>
+            ))}
           {tab === 'balances' && <BalanceChart {...view} />}
           {tab === 'cash' && <CashFlowChart {...view} />}
           {tab === 'taxes' && <TaxChart {...view} />}

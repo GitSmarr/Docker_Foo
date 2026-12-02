@@ -9,7 +9,7 @@ const newId = () => Math.random().toString(36).slice(2, 10);
 export function Inputs({ plan, onChange }: { plan: Plan; onChange: (p: Plan) => void }) {
   const set = <K extends keyof Plan>(key: K, patch: Partial<Plan[K]>) =>
     onChange({ ...plan, [key]: { ...(plan[key] as object), ...patch } });
-  const { profile, spending, market, strategy, socialSecurity: ss, home } = plan;
+  const { profile, spending, market, strategy, socialSecurity: ss, home, partTime } = plan;
   const setEvent = (id: string, patch: Partial<OneOff>) =>
     onChange({ ...plan, events: plan.events.map((e) => (e.id === id ? { ...e, ...patch } : e)) });
 
@@ -41,6 +41,16 @@ export function Inputs({ plan, onChange }: { plan: Plan; onChange: (p: Plan) => 
           />
           <Num label="State income tax" kind="pct" max={0.15} value={profile.stateTaxRate} onChange={(v) => set('profile', { stateTaxRate: v })} hint="Effective rate; 0 if none" />
         </div>
+      </Section>
+
+      <Section title="Part-time work after leaving" summary={partTime.annual > 0 ? `${money(partTime.annual)} a year until ${partTime.untilAge}` : 'None'}>
+        <div className="grid2">
+          <Num label="Pay per year, before tax" value={partTime.annual} onChange={(v) => set('partTime', { annual: v })} hint="Today's dollars; 0 for a full stop" />
+          <Num label="Until age" kind="int" max={100} value={partTime.untilAge} onChange={(v) => set('partTime', { untilAge: v })} />
+        </div>
+        <p className="hint">
+          "Barista FIRE": leave full-time work at your "Retire at" age, stop saving, and cover part of your spending with lighter work. If the job comes with health cover, leave "Health cost before 65" at 0.
+        </p>
       </Section>
 
       <Section title="Spending in retirement" summary={`${money(spending.annual)} a year`} open>
@@ -82,6 +92,9 @@ export function Inputs({ plan, onChange }: { plan: Plan; onChange: (p: Plan) => 
             </div>
             <div className="grid2">
               <Num label="Raises above inflation" kind="pct" min={-0.1} max={0.2} value={a.contributionGrowth} onChange={(v) => setAccount(a.id, { contributionGrowth: v })} hint="Yearly growth of what you add" />
+              {taxKind(a.type) === 'roth' && (
+                <Num label="Contributions so far" value={a.costBasis ?? 0} onChange={(v) => setAccount(a.id, { costBasis: v })} hint="Can be withdrawn before 59½ without penalty" />
+              )}
               {taxKind(a.type) === 'taxable' && (
                 <Num label="Cost basis" value={a.costBasis ?? a.balance} onChange={(v) => setAccount(a.id, { costBasis: v })} hint="What you paid in; gains above it are taxed" />
               )}

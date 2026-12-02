@@ -11,9 +11,9 @@ import {
   XAxis,
   YAxis,
 } from 'recharts';
-import type { MonteCarloResult } from '../engine/montecarlo';
+import type { AgePoint, MonteCarloResult } from '../engine/montecarlo';
 import type { SimResult, YearRow } from '../engine/simulate';
-import { money, moneyShort } from '../format';
+import { money, moneyShort, pct } from '../format';
 
 const SERIES = [1, 2, 3, 4, 5, 6, 7, 8].map((i) => `var(--series-${i})`);
 const AXIS = { stroke: 'var(--grid)', tick: { fill: 'var(--text-2)', fontSize: 12 }, tickLine: false } as const;
@@ -178,6 +178,7 @@ const SOURCES = [
   { key: 'taxable', name: 'Taxable withdrawals' },
   { key: 'roth', name: 'Roth withdrawals' },
   { key: 'hsa', name: 'HSA withdrawals' },
+  { key: 'work', name: 'Part-time work' },
 ] as const;
 const NEED = 'Spending + taxes';
 
@@ -195,7 +196,8 @@ export function CashFlowChart({ sim, real }: ViewProps) {
       taxable: byKind.taxable * k,
       roth: byKind.roth * k,
       hsa: byKind.hsa * k,
-      need: (r.spendingTarget + r.federalTax + r.stateTax + r.penalty) * k,
+      work: r.wages * k,
+      need: (r.spendingTarget + r.federalTax + r.stateTax + r.penalty + r.payrollTax) * k,
     };
   });
   const used = SOURCES.map((s, i) => ({ ...s, color: SERIES[i] })).filter((s) => data.some((d) => d[s.key] > 0.5));
@@ -225,12 +227,13 @@ export function TaxChart({ sim, real }: ViewProps) {
   const rows = sim.rows.filter((r) => r.phase === 'retire');
   const data = rows.map((r) => {
     const k = scale(r, real);
-    return { age: r.age, federal: r.federalTax * k, state: r.stateTax * k, penalty: r.penalty * k };
+    return { age: r.age, federal: r.federalTax * k, state: r.stateTax * k, penalty: r.penalty * k, payroll: r.payrollTax * k };
   });
   const parts = [
     { key: 'federal', name: 'Federal income tax', color: SERIES[0] },
     { key: 'state', name: 'State income tax', color: SERIES[1] },
     { key: 'penalty', name: 'Early-withdrawal penalty', color: SERIES[2] },
+    { key: 'payroll', name: 'Payroll tax on part-time pay', color: SERIES[3] },
   ].filter((p) => data.some((d) => d[p.key as 'federal'] > 0.5));
   return (
     <Frame title="Taxes in retirement" subtitle={`Yearly tax on withdrawals and income, in ${unit(real)}.`} legend={parts.map((p) => ({ name: p.name, color: p.color }))}>
@@ -246,5 +249,74 @@ export function TaxChart({ sim, real }: ViewProps) {
         </ComposedChart>
       </ResponsiveContainer>
     </Frame>
+  );
+}
+
+const GOAL = 0.9;
+
+export function WhenChart({ curve, retirementAge, onPick }: { curve: AgePoint[]; retirementAge: number; onPick: (age: number) => void }) {
+  const earliest = curve.find((_, i) => curve.slice(i).every((q) => q.successRate >= GOAL));
+  const data = curve.map((p) => ({ ...p, chance: p.successRate * 100 }));
+  return (
+    <figure className="chart">
+      <figcaption>
+        <h3>
+          {earliest
+            ? earliest.age === curve[0].age
+              ? 'You could stop full-time work now'
+              : `You could stop full-time work at ${earliest.age}`
+            : `No age up to ${curve[curve.length - 1].age} reaches a 90% chance`}
+        </h3>
+        <p>
+          Chance your money lasts for each age you might leave full-time work, keeping your spending, part-time pay and
+          everything else as entered. The dashed line is a 90% chance.
+          {earliest && ` At ${earliest.age} the middle-outcome portfolio is ${moneyShort(earliest.portfolio)} in today's dollars.`}
+          {' '}Click a bar to use that age. Leaving work years early can also lower the Social Security benefit you entered.
+        </p>
+      </figcaption>
+      <div className="chart-plot">
+        <ResponsiveContainer width="100%" height={320}>
+          <ComposedChart data={data} margin={MARGIN} barCategoryGap="18%">
+            <CartesianGrid stroke="var(--grid)" vertical={false} />
+            <XAxis dataKey="age" {...AXIS} minTickGap={16} />
+            <YAxis {...AXIS} axisLine={false} domain={[0, 100]} ticks={[0, 25, 50, 75, 100]} tickFormatter={(v: number) => `${v}%`} width={48} />
+            <Tooltip
+              cursor={{ fill: 'var(--hover)' }}
+              content={({ active, label }) => {
+                const p = curve.find((x) => x.age === label);
+                if (!active || !p) return null;
+                return (
+                  <div className="tip">
+                    <div className="tip-title">Leave full-time work at {p.age}</div>
+                    <div>{pct(p.successRate)} chance the money lasts</div>
+                    <div>{moneyShort(p.portfolio)} middle-outcome portfolio then</div>
+                  </div>
+                );
+              }}
+            />
+            <Bar dataKey="chance" isAnimationActive={false} radius={[4, 4, 0, 0]} cursor="pointer" onClick={(d) => onPick((d as unknown as AgePoint).age)}
+              shape={(props: unknown) => {
+                const { x, y, width, height, payload } = props as { x: number; y: number; width: number; height: number; payload: AgePoint };
+                const current = payload.age === retirementAge;
+                return (
+                  <rect x={x} y={y} width={width} height={Math.max(0, height)} rx={Math.min(4, width / 2)} fill={current ? 'var(--series-1)' : 'var(--band-inner)'} style={{ cursor: 'pointer' }} />
+                );
+              }}
+            />
+            <ReferenceLine y={GOAL * 100} stroke="var(--text-2)" strokeDasharray="4 4" label={{ value: '90%', position: 'insideTopLeft', fill: 'var(--text-2)', fontSize: 12 }} />
+          </ComposedChart>
+        </ResponsiveContainer>
+      </div>
+      <ul className="legend">
+        <li>
+          <span className="swatch" style={{ background: 'var(--series-1)' }} />
+          Your current "Retire at" age ({retirementAge})
+        </li>
+        <li>
+          <span className="swatch" style={{ background: 'var(--band-inner)' }} />
+          Other ages
+        </li>
+      </ul>
+    </figure>
   );
 }

@@ -96,3 +96,23 @@ export function findSafeSpending(plan: Plan, startYear: number, target = 0.9, ru
   }
   return Math.floor(lo / 100) * 100;
 }
+
+export interface AgePoint {
+  age: number;
+  /** Chance the money lasts if you stop full-time work at this age. */
+  successRate: number;
+  /** Middle-outcome portfolio at that age, today's dollars. */
+  portfolio: number;
+}
+
+/** Chance of success for every possible retirement age from now to 70. */
+export function retirementCurve(plan: Plan, startYear: number, runs = 300): AgePoint[] {
+  const from = plan.profile.currentAge;
+  const to = Math.min(Math.max(70, from), plan.profile.endAge - 1);
+  const points: AgePoint[] = [];
+  for (let age = from; age <= to; age++) {
+    const mc = runMonteCarlo({ ...plan, profile: { ...plan.profile, retirementAge: age } }, startYear, runs);
+    points.push({ age, successRate: mc.successRate, portfolio: mc.bands[age - from].p50 });
+  }
+  return points;
+}

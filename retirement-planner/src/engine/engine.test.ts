@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { DEFAULT_PLAN } from './defaults';
 import { medianPath, randomPath, rng, stockShare } from './market';
-import { findSafeSpending, runMonteCarlo } from './montecarlo';
+import { findSafeSpending, retirementCurve, runMonteCarlo } from './montecarlo';
 import { simulate } from './simulate';
 import { claimingFactor, contributionLimit, federalTax, rmdDivisor, taxableSocialSecurity } from './tax';
 import type { Plan } from './types';
@@ -222,6 +222,43 @@ describe('home and one-off events', () => {
     const r = run(p);
     expect(r.rows[10].total - base.rows[10].total).toBeCloseTo(100000, 4);
     expect(r.rows[30].spendingTarget - base.rows[30].spendingTarget).toBeCloseTo(30000, 4);
+  });
+});
+
+describe('early retirement', () => {
+  const early = (): Plan => {
+    const p = clone(DEFAULT_PLAN);
+    p.profile = { ...p.profile, currentAge: 50, retirementAge: 50, endAge: 90 };
+    p.spending.annual = 40000;
+    p.accounts = [{ id: 'r', name: 'Roth', type: 'rothIra', balance: 800000, contribution: 0, contributionGrowth: 0, costBasis: 100000 }];
+    return p;
+  };
+
+  it('lets Roth contributions out penalty-free, then penalises earnings', () => {
+    const r = simulate(early(), flat(41, 0.04), YEAR);
+    expect(r.rows[0].penalty).toBe(0);
+    expect(r.rows[1].penalty).toBe(0);
+    expect(r.rows[3].penalty).toBeGreaterThan(0); // the 100k of contributions is used up
+    expect(r.rows[10].penalty).toBe(0); // 60 and over
+  });
+
+  it('part-time pay replaces withdrawals and is taxed', () => {
+    const p = early();
+    p.partTime = { annual: 30000, untilAge: 60 };
+    const base = simulate(early(), flat(41, 0.04), YEAR).rows[0];
+    const row = simulate(p, flat(41, 0.04), YEAR).rows[0];
+    expect(row.wages).toBe(30000);
+    expect(row.payrollTax).toBeCloseTo(2295, 6);
+    expect(row.withdrawals[0]).toBeLessThan(base.withdrawals[0] - 20000);
+    expect(simulate(p, flat(41, 0.04), YEAR).rows[10].wages).toBe(0);
+  });
+
+  it('later retirement ages are safer', () => {
+    const curve = retirementCurve(DEFAULT_PLAN, YEAR, 100);
+    expect(curve[0].age).toBe(40);
+    expect(curve[curve.length - 1].age).toBe(70);
+    expect(curve[0].successRate).toBeLessThan(0.1);
+    expect(curve[curve.length - 1].successRate).toBeGreaterThan(0.9);
   });
 });
 

@@ -15,7 +15,10 @@ export interface Account {
   matchPct?: number;
   /** Yearly cap on the employer match, today's dollars. */
   matchCap?: number;
-  /** Taxable accounts: amount originally invested. Defaults to the balance. */
+  /**
+   * Taxable accounts: amount originally invested (defaults to the balance).
+   * Roth accounts: contributions made so far, which can be withdrawn early without penalty (defaults to 0).
+   */
   costBasis?: number;
 }
 
@@ -115,7 +118,16 @@ export interface OneOff {
   kind: 'in' | 'out';
 }
 
+/** Part-time work after leaving the full-time job ("barista FIRE"). */
+export interface PartTime {
+  /** Yearly pay before tax, today's dollars. */
+  annual: number;
+  /** Works part-time from the retirement age until this age (exclusive). */
+  untilAge: number;
+}
+
 export interface Plan {
+  partTime: PartTime;
   home: Home;
   events: OneOff[];
   profile: Profile;

@@ -13,7 +13,7 @@ export const DEFAULT_PLAN: Plan = {
       matchPct: 0.5,
       matchCap: 4500,
     },
-    { id: 'a2', name: 'Roth IRA', type: 'rothIra', balance: 40000, contribution: 7000, contributionGrowth: 0 },
+    { id: 'a2', name: 'Roth IRA', type: 'rothIra', balance: 40000, contribution: 7000, contributionGrowth: 0, costBasis: 30000 },
     {
       id: 'a3',
       name: 'Brokerage',
@@ -38,6 +38,7 @@ export const DEFAULT_PLAN: Plan = {
     rentAfter: 0,
   },
   events: [],
+  partTime: { annual: 0, untilAge: 65 },
   socialSecurity: { monthlyAtFRA: 2400, claimAge: 67 },
   spending: { annual: 70000, strategy: 'fixed', lateLifeDecline: 0.01, preMedicareHealth: 0 },
   market: {

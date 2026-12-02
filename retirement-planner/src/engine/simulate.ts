@@ -44,6 +44,10 @@ export interface YearRow {
   pension: number;
   otherIncome: number;
   taxFreeIncome: number;
+  /** Part-time pay before tax. */
+  wages: number;
+  /** Social Security and Medicare tax on that pay. */
+  payrollTax: number;
   withdrawals: number[];
   rmd: number;
   conversion: number;
@@ -116,6 +120,7 @@ const GUARD = { cutBelow: 0.9, restoreAbove: 1.1, step: 0.1, floor: 0.75, cap: 1
 const PENALTY_AGE = 60; // 59½, rounded to whole years
 const MEDICARE_AGE = 65;
 const DECLINE_START_AGE = 75;
+const PAYROLL_TAX = 0.0765; // employee share of Social Security and Medicare
 const SELLING_COST = 0.06; // agent fees and closing costs
 /** Tax on a home-sale gain realised while still working, when wages are not modelled. */
 const WORKING_GAINS_RATE = 0.15;
@@ -170,6 +175,12 @@ export function simulate(plan: Plan, path: Path, startYear: number, detail = tru
   let depletionAge: number | null = null;
   let lifetimeTax = 0;
   let lifetimeTaxReal = 0;
+
+  // Roth contributions can come out before 59½ without penalty; earnings cannot.
+  let rothBasis = accounts.reduce(
+    (s, a, i) => s + (a.kind === 'roth' ? Math.min(bal[i], Math.max(0, a.source?.costBasis ?? 0)) : 0),
+    0,
+  );
 
   let homeValue = home.enabled ? Math.max(0, home.value) : 0;
   let homeBasis = home.enabled ? Math.max(0, home.purchasePrice) : 0;
@@ -262,6 +273,8 @@ export function simulate(plan: Plan, path: Path, startYear: number, detail = tru
           pension: 0,
           otherIncome: 0,
           taxFreeIncome: 0,
+          wages: 0,
+          payrollTax: 0,
           withdrawals: zeros(),
           rmd: 0,
           conversion: 0,
@@ -306,6 +319,7 @@ export function simulate(plan: Plan, path: Path, startYear: number, detail = tru
         // Contributions arrive through the year, so they earn about half a year's return.
         bal[i] = bal[i] * (1 + r) + added * (1 + r / 2);
         if (accounts[i].kind === 'taxable') basis[i] += added;
+        if (accounts[i].kind === 'roth') rothBasis += wanted[i] * index;
         if (row) {
           row.contributions[i] = wanted[i] * index;
           row.employerMatch += match * index;
@@ -324,7 +338,10 @@ export function simulate(plan: Plan, path: Path, startYear: number, detail = tru
         else if (s.kind === 'other') other += amount;
         else taxFree += amount;
       }
-      const cashIncome = ss + pension + other + taxFree;
+      const wages = age < plan.partTime.untilAge ? Math.max(0, plan.partTime.annual) * index : 0;
+      const payrollTax = wages * PAYROLL_TAX;
+      other += wages;
+      const cashIncome = ss + pension + other + taxFree - payrollTax;
       const ordinaryBase = pension + other;
 
       if (spending.strategy === 'guardrails') {
@@ -365,6 +382,16 @@ export function simulate(plan: Plan, path: Path, startYear: number, detail = tru
           { kind: 'pretax', cap: pretaxFree - first },
           { kind: 'hsa', cap: hsaTotal },
         ];
+      } else if (age < PENALTY_AGE) {
+        // Early retirement: use what can come out penalty-free first.
+        const freeRoth = Math.min(rothTotal, rothBasis);
+        steps = [
+          { kind: 'taxable', cap: taxableTotal },
+          { kind: 'roth', cap: freeRoth },
+          { kind: 'pretax', cap: pretaxFree },
+          { kind: 'roth', cap: rothTotal - freeRoth },
+          { kind: 'hsa', cap: hsaTotal },
+        ];
       } else {
         steps = [
           { kind: 'taxable', cap: taxableTotal },
@@ -401,7 +428,7 @@ export function simulate(plan: Plan, path: Path, startYear: number, detail = tru
           : 0;
         fed = federalTax({ ordinary: ordinary + conv, gains, ss, filing: profile.filing, age, index }).federal;
         st = stateTax(ordinary + conv, gains, profile.stateTaxRate);
-        penalty = penaltyRate * (w.pretax + w.roth);
+        penalty = penaltyRate * (w.pretax + Math.max(0, w.roth - rothBasis));
         return cashIncome + w.pretax + w.roth + w.taxable + w.hsa - fed - st - penalty;
       };
 
@@ -422,6 +449,8 @@ export function simulate(plan: Plan, path: Path, startYear: number, detail = tru
       const shortfall = Math.max(0, target - net);
       const surplus = Math.max(0, net - target);
       if (depletionAge === null && shortfall > 0.01 * target) depletionAge = age;
+
+      rothBasis = Math.max(0, rothBasis - w.roth);
 
       // Apply withdrawals pro rata within each tax kind.
       const totals = { pretax: pretaxTotal, roth: rothTotal, taxable: taxableTotal, hsa: hsaTotal };
@@ -449,7 +478,7 @@ export function simulate(plan: Plan, path: Path, startYear: number, detail = tru
       }
       for (let i = 0; i < n; i++) bal[i] *= 1 + r;
 
-      const tax = fed + st + penalty;
+      const tax = fed + st + penalty + payrollTax;
       lifetimeTax += tax;
       lifetimeTaxReal += tax / index;
       if (row) {
@@ -459,6 +488,9 @@ export function simulate(plan: Plan, path: Path, startYear: number, detail = tru
         row.pension = pension;
         row.otherIncome = other;
         row.taxFreeIncome = taxFree;
+        row.wages = wages;
+        row.otherIncome = other - wages;
+        row.payrollTax = payrollTax;
         row.rmd = rmd;
         row.conversion = conv;
         row.federalTax = fed;

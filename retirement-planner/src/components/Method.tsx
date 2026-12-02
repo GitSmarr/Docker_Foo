@@ -32,6 +32,12 @@ export function Method() {
         <li>Pensions without a cost-of-living adjustment lose buying power every year after they start.</li>
         <li>Guardrails cut spending 10% when the portfolio covers less than 90% of remaining planned spending, never below 75% of plan, and restore it when the portfolio recovers.</li>
       </ul>
+      <h4>Retiring early</h4>
+      <ul>
+        <li>"When can I retire?" reruns the simulation for every age from now to 70 and reports the earliest one from which the chance of success stays at 90% or better.</li>
+        <li>Part-time pay starts when you leave full-time work and is taxed as income plus 7.65% payroll tax. Saving stops at that point.</li>
+        <li>Before 59½ the planner spends taxable savings first, then Roth contributions (penalty-free), and only then pays the 10% penalty on other retirement money. It does not model 72(t) payments, the rule of 55 or Roth conversion ladders, which can avoid some of that penalty.</li>
+      </ul>
       <h4>Home and one-off amounts</h4>
       <ul>
         <li>The home grows with inflation plus the rate you set. The mortgage is a fixed payment, so inflation makes it lighter over time; in retirement it is added to what your savings must fund until it is cleared.</li>
@@ -43,7 +49,7 @@ export function Method() {
       <p>
         Taxes on dividends and interest while you hold a taxable account, Medicare premium surcharges, state-specific
         rules, itemised deductions (including mortgage interest), a second earner with a different age, rental property, reverse mortgages, long-term care and changes in tax
-        law. Withdrawals from Roth accounts before 59½ are treated as fully penalised, which is conservative. This is an
+        law. Roth earnings withdrawn before 59½ are penalised but not also taxed, which is slightly generous. This is an
         estimate to explore trade-offs, not financial advice.
       </p>
     </div>

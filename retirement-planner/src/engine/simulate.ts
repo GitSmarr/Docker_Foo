@@ -6,6 +6,7 @@ import {
   claimingFactor,
   contributionLimit,
   federalTax,
+  homeSaleExclusion,
   rmdDivisor,
   rmdStartAge,
   roomInBracket,
@@ -51,6 +52,17 @@ export interface YearRow {
   penalty: number;
   shortfall: number;
   reinvested: number;
+  /** Home value less mortgage at the start of the year. */
+  homeEquity: number;
+  mortgageBalance: number;
+  /** Mortgage principal and interest paid this year. */
+  mortgagePaid: number;
+  /** Rent paid after selling the home. */
+  rent: number;
+  /** Cash released by selling the home, after costs, mortgage and any replacement home. */
+  homeSaleProceeds: number;
+  /** One-off money received (+) or spent (-). */
+  oneOff: number;
 }
 
 export interface SimResult {
@@ -66,6 +78,8 @@ export interface SimResult {
   minSpendingFactor: number;
   lifetimeTax: number;
   lifetimeTaxReal: number;
+  /** Home equity at the end of the plan, today's dollars. */
+  finalHomeEquityReal: number;
 }
 
 export const SYNTHETIC_TAXABLE = '__taxable';
@@ -102,13 +116,16 @@ const GUARD = { cutBelow: 0.9, restoreAbove: 1.1, step: 0.1, floor: 0.75, cap: 1
 const PENALTY_AGE = 60; // 59½, rounded to whole years
 const MEDICARE_AGE = 65;
 const DECLINE_START_AGE = 75;
+const SELLING_COST = 0.06; // agent fees and closing costs
+/** Tax on a home-sale gain realised while still working, when wages are not modelled. */
+const WORKING_GAINS_RATE = 0.15;
 
 /**
  * Run one future. Each row is one year of life: flows happen during the year,
  * `balances` are as of the start of it.
  */
 export function simulate(plan: Plan, path: Path, startYear: number, detail = true): SimResult {
-  const { profile, spending, market, strategy, socialSecurity } = plan;
+  const { profile, spending, market, strategy, socialSecurity, home } = plan;
   const accounts = effectiveAccounts(plan);
   const n = accounts.length;
   const years = Math.max(1, profile.endAge - profile.currentAge + 1);
@@ -137,7 +154,9 @@ export function simulate(plan: Plan, path: Path, startYear: number, detail = tru
   };
   const plannedSpendReal = (age: number): number =>
     spending.annual * Math.pow(1 - spending.lateLifeDecline, Math.max(0, age - DECLINE_START_AGE));
-  const healthReal = (age: number): number => (age < MEDICARE_AGE ? spending.preMedicareHealth : 0);
+  const rentReal = (age: number): number =>
+    home.enabled && home.sellAge !== null && age >= home.sellAge ? home.rentAfter : 0;
+  const healthReal = (age: number): number => (age < MEDICARE_AGE ? spending.preMedicareHealth : 0) + rentReal(age);
   const discount = medianRealReturn(market, market.stocksPost);
 
   const rows: YearRow[] = [];
@@ -152,10 +171,75 @@ export function simulate(plan: Plan, path: Path, startYear: number, detail = tru
   let lifetimeTax = 0;
   let lifetimeTaxReal = 0;
 
+  let homeValue = home.enabled ? Math.max(0, home.value) : 0;
+  let homeBasis = home.enabled ? Math.max(0, home.purchasePrice) : 0;
+  let mortgage = home.enabled ? Math.max(0, home.mortgageBalance) : 0;
+  let sold = false;
+  const deposit = (amount: number) => {
+    const i = idx.taxable[0];
+    bal[i] += amount;
+    basis[i] += amount;
+  };
+
   for (let t = 0; t < years; t++) {
     const age = profile.currentAge + t;
     const share = stockShare(market, age, profile.retirementAge);
     const r = share * path.stock[t] + (1 - share) * path.bond[t] - market.fees;
+    const working = age < profile.retirementAge;
+
+    // ---- Start of year: home sale and one-off events. ----
+    let homeGain = 0;
+    let saleProceeds = 0;
+    let saleTax = 0;
+    if (home.enabled && !sold && home.sellAge !== null && age >= home.sellAge) {
+      sold = true;
+      const costs = homeValue * SELLING_COST;
+      homeGain = Math.max(0, homeValue - costs - homeBasis - homeSaleExclusion(profile.filing));
+      let proceeds = Math.max(0, homeValue - costs - mortgage);
+      if (working) {
+        saleTax = Math.min(proceeds, homeGain * (WORKING_GAINS_RATE + profile.stateTaxRate));
+        proceeds -= saleTax;
+        homeGain = 0;
+      }
+      const next = Math.min(proceeds, Math.max(0, home.nextValue) * index);
+      homeValue = next;
+      homeBasis = next;
+      mortgage = 0;
+      saleProceeds = proceeds - next;
+      deposit(saleProceeds);
+    }
+    let oneOff = 0;
+    let extraSpending = 0;
+    for (const e of plan.events) {
+      if (e.age !== age || !(e.amount > 0)) continue;
+      const amount = e.amount * index;
+      if (e.kind === 'in') {
+        deposit(amount);
+        oneOff += amount;
+      } else if (!working) {
+        extraSpending += amount;
+        oneOff -= amount;
+      } else {
+        // Paid from taxable savings while working; anything beyond that comes from pay.
+        const have = sum(idx.taxable, bal);
+        const frac = have > 0 ? Math.min(1, amount / have) : 0;
+        for (const i of idx.taxable) {
+          bal[i] *= 1 - frac;
+          basis[i] *= 1 - frac;
+        }
+        oneOff -= have * frac;
+      }
+    }
+    const homeEquity = homeValue - mortgage;
+    const mortgageAtStart = mortgage;
+    let mortgagePaid = 0;
+    if (mortgage > 0) {
+      const due = mortgage * (1 + home.mortgageRate);
+      mortgagePaid = Math.min(due, Math.max(0, home.monthlyPayment) * 12);
+      mortgage = due - mortgagePaid;
+    }
+    const rent = sold ? Math.max(0, home.rentAfter) * index : 0;
+
     const total = bal.reduce((s, b) => s + b, 0);
     totalsReal[t] = total / index;
 
@@ -163,7 +247,7 @@ export function simulate(plan: Plan, path: Path, startYear: number, detail = tru
       ? {
           age,
           year: startYear + t,
-          phase: age < profile.retirementAge ? 'work' : 'retire',
+          phase: working ? 'work' : 'retire',
           priceIndex: index,
           stockShare: share,
           portfolioReturn: r,
@@ -186,6 +270,12 @@ export function simulate(plan: Plan, path: Path, startYear: number, detail = tru
           penalty: 0,
           shortfall: 0,
           reinvested: 0,
+          homeEquity,
+          mortgageBalance: mortgageAtStart,
+          mortgagePaid,
+          rent,
+          homeSaleProceeds: saleProceeds,
+          oneOff,
         }
       : null;
 
@@ -193,7 +283,7 @@ export function simulate(plan: Plan, path: Path, startYear: number, detail = tru
       if (!s.cola && age >= s.startAge && !frozenIndex.has(s.id)) frozenIndex.set(s.id, index);
     }
 
-    if (age < profile.retirementAge) {
+    if (working) {
       // ---- Working year: contribute (within IRS limits), then grow. ----
       const wanted = accounts.map((a) =>
         a.source ? Math.max(0, a.source.contribution) * Math.pow(1 + a.source.contributionGrowth, t) : 0,
@@ -249,7 +339,8 @@ export function simulate(plan: Plan, path: Path, startYear: number, detail = tru
         else if (funded > GUARD.restoreAbove) factor = Math.min(GUARD.cap, factor * (1 + GUARD.step));
         minFactor = Math.min(minFactor, factor);
       }
-      const target = (plannedSpendReal(age) * factor + healthReal(age)) * index;
+      // The mortgage payment is fixed in nominal dollars; rent is already in healthReal.
+      const target = (plannedSpendReal(age) * factor + healthReal(age)) * index + mortgagePaid + extraSpending;
 
       const pretaxTotal = sum(idx.pretax, bal);
       const rothTotal = sum(idx.roth, bal);
@@ -300,7 +391,7 @@ export function simulate(plan: Plan, path: Path, startYear: number, detail = tru
           w[s.kind] += take;
           left -= take;
         }
-        const gains = w.taxable * gainRatio;
+        const gains = w.taxable * gainRatio + homeGain;
         const ordinary = ordinaryBase + w.pretax;
         conv = canConvert
           ? Math.min(
@@ -378,7 +469,13 @@ export function simulate(plan: Plan, path: Path, startYear: number, detail = tru
       }
     }
 
+    if (saleTax > 0) {
+      lifetimeTax += saleTax;
+      lifetimeTaxReal += saleTax / index;
+      if (row) row.federalTax += saleTax;
+    }
     if (row) rows.push(row);
+    homeValue *= (1 + path.infl[t]) * (1 + home.realAppreciation);
     index *= 1 + path.infl[t];
   }
 
@@ -391,5 +488,6 @@ export function simulate(plan: Plan, path: Path, startYear: number, detail = tru
     minSpendingFactor: minFactor,
     lifetimeTax,
     lifetimeTaxReal,
+    finalHomeEquityReal: (homeValue - mortgage) / index,
   };
 }

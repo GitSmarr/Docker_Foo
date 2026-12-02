@@ -1,15 +1,17 @@
 import { claimingFactor } from '../engine/tax';
-import { ACCOUNT_TYPES, taxKind, type Account, type IncomeStream, type Plan } from '../engine/types';
+import { ACCOUNT_TYPES, taxKind, type Account, type IncomeStream, type OneOff, type Plan } from '../engine/types';
 import { money, pct } from '../format';
 import { Check, Num, Section, Select, Text } from './fields';
 
-const MAX_ACCOUNTS = 7;
+const MAX_ACCOUNTS = 5;
 const newId = () => Math.random().toString(36).slice(2, 10);
 
 export function Inputs({ plan, onChange }: { plan: Plan; onChange: (p: Plan) => void }) {
   const set = <K extends keyof Plan>(key: K, patch: Partial<Plan[K]>) =>
     onChange({ ...plan, [key]: { ...(plan[key] as object), ...patch } });
-  const { profile, spending, market, strategy, socialSecurity: ss } = plan;
+  const { profile, spending, market, strategy, socialSecurity: ss, home } = plan;
+  const setEvent = (id: string, patch: Partial<OneOff>) =>
+    onChange({ ...plan, events: plan.events.map((e) => (e.id === id ? { ...e, ...patch } : e)) });
 
   const setAccount = (id: string, patch: Partial<Account>) =>
     onChange({ ...plan, accounts: plan.accounts.map((a) => (a.id === id ? { ...a, ...patch } : a)) });
@@ -150,6 +152,66 @@ export function Inputs({ plan, onChange }: { plan: Plan; onChange: (p: Plan) => 
           }
         >
           + Add pension or other income
+        </button>
+      </Section>
+
+      <Section title="Home & mortgage" summary={home.enabled ? `${money(home.value - home.mortgageBalance)} equity` : 'Not included'}>
+        <Check label="Include my home in the plan" checked={home.enabled} onChange={(v) => set('home', { enabled: v })} />
+        {home.enabled && (
+          <>
+            <div className="grid2">
+              <Num label="Value today" value={home.value} onChange={(v) => set('home', { value: v })} />
+              <Num label="Growth above inflation" kind="pct" min={-0.05} max={0.1} value={home.realAppreciation} onChange={(v) => set('home', { realAppreciation: v })} hint="Per year; long-run US average is about 1%" />
+              <Num label="Mortgage balance" value={home.mortgageBalance} onChange={(v) => set('home', { mortgageBalance: v })} />
+              <Num label="Interest rate" kind="pct" max={0.2} value={home.mortgageRate} onChange={(v) => set('home', { mortgageRate: v })} />
+            </div>
+            <Num label="Monthly payment (principal + interest)" value={home.monthlyPayment} onChange={(v) => set('home', { monthlyPayment: v })} hint="Paid from your pay while working, then added to retirement spending until the loan is cleared. Keep property tax, insurance and upkeep in your yearly spending." />
+            <div className="grid2">
+              <Text label="Sell at age" value={home.sellAge === null ? '' : String(home.sellAge)} onChange={(v) => set('home', { sellAge: /^\d+$/.test(v.trim()) ? Number(v) : null })} />
+              <Num label="What you paid" value={home.purchasePrice} onChange={(v) => set('home', { purchasePrice: v })} hint="Plus improvements; sets the taxable gain" />
+            </div>
+            <p className="hint">Leave "Sell at age" blank to keep the home for life.</p>
+            {home.sellAge !== null && (
+              <div className="grid2">
+                <Num label="Next home costs" value={home.nextValue} onChange={(v) => set('home', { nextValue: v })} hint="Today's dollars, bought with cash; 0 if none" />
+                <Num label="Or rent per year" value={home.rentAfter} onChange={(v) => set('home', { rentAfter: v })} hint="Today's dollars; 0 if none" />
+              </div>
+            )}
+          </>
+        )}
+      </Section>
+
+      <Section title="One-off money in or out" summary={plan.events.length ? `${plan.events.length} planned` : 'None'}>
+        {plan.events.map((e) => (
+          <div className="card" key={e.id}>
+            <div className="card-head">
+              <input className="card-title" aria-label="Event name" value={e.name} onChange={(ev) => setEvent(e.id, { name: ev.target.value })} />
+              <button type="button" className="ghost" aria-label={`Remove ${e.name}`} onClick={() => onChange({ ...plan, events: plan.events.filter((x) => x.id !== e.id) })}>
+                Remove
+              </button>
+            </div>
+            <div className="grid3">
+              <Select
+                label="Type"
+                value={e.kind}
+                options={[
+                  { value: 'in', label: 'Money in' },
+                  { value: 'out', label: 'Expense' },
+                ]}
+                onChange={(v) => setEvent(e.id, { kind: v })}
+              />
+              <Num label="Amount" value={e.amount} onChange={(v) => setEvent(e.id, { amount: v })} />
+              <Num label="At age" kind="int" max={110} value={e.age} onChange={(v) => setEvent(e.id, { age: v })} />
+            </div>
+          </div>
+        ))}
+        <p className="hint">Today's dollars. Money in (inheritance, gift, sale of a business after tax) is treated as tax-free and invested. Expenses (car, roof, wedding) are paid from savings.</p>
+        <button
+          type="button"
+          className="add"
+          onClick={() => onChange({ ...plan, events: [...plan.events, { id: newId(), name: 'Inheritance', age: profile.retirementAge, amount: 50000, kind: 'in' }] })}
+        >
+          + Add one-off amount
         </button>
       </Section>
 

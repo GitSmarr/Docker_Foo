@@ -195,3 +195,10 @@ export function contributionLimit(group: '401k' | 'ira' | 'hsa', age: number, fi
   if (group === 'ira') return (7500 + (age >= 50 ? 1100 : 0)) * people;
   return (filing === 'mfj' ? 8750 : 4400) + (age >= 55 ? 1000 * people : 0);
 }
+
+// --- Home sale ---------------------------------------------------------------
+
+/** Gain on a primary home excluded from tax (Section 121). Not indexed to inflation. */
+export function homeSaleExclusion(filing: Filing): number {
+  return filing === 'mfj' ? 500000 : 250000;
+}

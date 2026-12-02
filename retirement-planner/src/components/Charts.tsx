@@ -144,10 +144,14 @@ export function BalanceChart({ sim, real, retirementAge }: ViewProps) {
   const data = sim.rows.map((r) => {
     const point: Record<string, number> = { age: r.age };
     for (const { a, i } of shown) point[a.id] = r.balances[i] * scale(r, real);
+    point.home = Math.max(0, r.homeEquity) * scale(r, real);
     return point;
   });
+  const hasHome = data.some((d) => d.home > 0.5);
+  const legend = shown.map(({ a, i }) => ({ name: a.name, color: SERIES[i % 8] }));
+  if (hasHome) legend.push({ name: 'Home equity', color: SERIES[7] });
   return (
-    <Frame title="Balances by account" subtitle={`If every year earned the typical (median) return, in ${unit(real)}.`} legend={shown.map(({ a, i }) => ({ name: a.name, color: SERIES[i % 8] }))}>
+    <Frame title="Balances by account" subtitle={`If every year earned the typical (median) return, in ${unit(real)}.`} legend={legend}>
       <ResponsiveContainer width="100%" height={340}>
         <ComposedChart data={data} margin={MARGIN}>
           <CartesianGrid stroke="var(--grid)" vertical={false} />
@@ -157,6 +161,9 @@ export function BalanceChart({ sim, real, retirementAge }: ViewProps) {
           {shown.map(({ a, i }) => (
             <Area key={a.id} dataKey={a.id} name={a.name} stackId="1" stroke="var(--surface)" strokeWidth={1.5} fill={SERIES[i % 8]} fillOpacity={1} isAnimationActive={false} />
           ))}
+          {hasHome && (
+            <Area dataKey="home" name="Home equity" stackId="1" stroke="var(--surface)" strokeWidth={1.5} fill={SERIES[7]} fillOpacity={1} isAnimationActive={false} />
+          )}
           <ReferenceLine x={retirementAge} stroke="var(--text-2)" strokeDasharray="4 4" label={{ value: 'Retire', position: 'insideTopRight', fill: 'var(--text-2)', fontSize: 12 }} />
         </ComposedChart>
       </ResponsiveContainer>

@@ -84,7 +84,40 @@ export interface Strategy {
   bracketTarget: number;
 }
 
+export interface Home {
+  enabled: boolean;
+  /** Market value today. */
+  value: number;
+  /** What you paid plus improvements: the basis for capital gains. */
+  purchasePrice: number;
+  /** Yearly appreciation above inflation, decimal. */
+  realAppreciation: number;
+  mortgageBalance: number;
+  /** Fixed yearly interest rate, decimal. */
+  mortgageRate: number;
+  /** Monthly principal and interest. Fixed in nominal dollars. */
+  monthlyPayment: number;
+  /** Sell at this age; null = keep for life. */
+  sellAge: number | null;
+  /** Price of the next home bought with the proceeds, today's dollars (0 = none). */
+  nextValue: number;
+  /** Yearly rent after selling, today's dollars (0 = none). */
+  rentAfter: number;
+}
+
+/** A one-off amount at a given age, today's dollars. */
+export interface OneOff {
+  id: string;
+  name: string;
+  age: number;
+  amount: number;
+  /** 'in': tax-free money received (inheritance, gift). 'out': a large expense. */
+  kind: 'in' | 'out';
+}
+
 export interface Plan {
+  home: Home;
+  events: OneOff[];
   profile: Profile;
   accounts: Account[];
   incomes: IncomeStream[];

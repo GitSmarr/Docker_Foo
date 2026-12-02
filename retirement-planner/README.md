@@ -20,6 +20,8 @@ scratch with a more realistic model. US only for now.
 | Units | Future dollars | Today's dollars by default, switchable |
 | Extras | | "Spending you can sustain" solver at 90% confidence |
 
+Also added: a home with mortgage, sale and capital-gains exclusion, and one-off money in or out.
+
 Not carried over yet: Canada, PDF report, per-figure calculation breakdowns.
 
 ## Run it

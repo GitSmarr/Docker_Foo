@@ -32,10 +32,17 @@ export function Method() {
         <li>Pensions without a cost-of-living adjustment lose buying power every year after they start.</li>
         <li>Guardrails cut spending 10% when the portfolio covers less than 90% of remaining planned spending, never below 75% of plan, and restore it when the portfolio recovers.</li>
       </ul>
+      <h4>Home and one-off amounts</h4>
+      <ul>
+        <li>The home grows with inflation plus the rate you set. The mortgage is a fixed payment, so inflation makes it lighter over time; in retirement it is added to what your savings must fund until it is cleared.</li>
+        <li>Selling costs 6%. The first $250,000 of gain ($500,000 if married) is tax-free and the rest is taxed as a long-term gain; if you sell while working it is taxed at a flat 15% plus state. What is left after the mortgage and any replacement home goes into taxable savings.</li>
+        <li>Home equity you keep is shown but not counted toward the chance of success.</li>
+        <li>One-off money in is invested tax-free; one-off expenses come out of savings (taxable savings only while you are working).</li>
+      </ul>
       <h4>What it leaves out</h4>
       <p>
         Taxes on dividends and interest while you hold a taxable account, Medicare premium surcharges, state-specific
-        rules, itemised deductions, a second earner with a different age, home equity, long-term care and changes in tax
+        rules, itemised deductions (including mortgage interest), a second earner with a different age, rental property, reverse mortgages, long-term care and changes in tax
         law. Withdrawals from Roth accounts before 59½ are treated as fully penalised, which is conservative. This is an
         estimate to explore trade-offs, not financial advice.
       </p>

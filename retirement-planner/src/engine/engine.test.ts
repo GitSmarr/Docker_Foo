@@ -161,6 +161,70 @@ describe('simulation', () => {
   });
 });
 
+describe('home and one-off events', () => {
+  const withHome = (patch: Partial<Plan['home']>): Plan => {
+    const p = clone(DEFAULT_PLAN);
+    p.home = { ...p.home, enabled: true, ...patch };
+    return p;
+  };
+  const run = (p: Plan, infl = 0) =>
+    simulate(p, flat(p.profile.endAge - p.profile.currentAge + 1, 0.05, infl), YEAR);
+
+  it('amortises the mortgage and stops paying once it is cleared', () => {
+    const p = withHome({ mortgageBalance: 100000, mortgageRate: 0.05, monthlyPayment: 1000 });
+    const r = run(p);
+    expect(r.rows[1].mortgageBalance).toBeCloseTo(100000 * 1.05 - 12000, 6);
+    const paidOff = r.rows.findIndex((x) => x.mortgageBalance === 0);
+    expect(paidOff).toBeGreaterThan(8);
+    expect(paidOff).toBeLessThan(14);
+    expect(r.rows[paidOff].mortgagePaid).toBe(0);
+  });
+
+  it('adds mortgage payments to what retirement has to fund', () => {
+    const p = withHome({ mortgageBalance: 900000, mortgageRate: 0.04, monthlyPayment: 4000 });
+    const base = run(clone(DEFAULT_PLAN)).rows.find((x) => x.phase === 'retire')!;
+    const row = run(p).rows.find((x) => x.phase === 'retire')!;
+    expect(row.spendingTarget - base.spendingTarget).toBeCloseTo(48000, 4);
+  });
+
+  it('grows home value with inflation plus real appreciation', () => {
+    const p = withHome({ value: 400000, mortgageBalance: 0, realAppreciation: 0.01 });
+    const r = run(p, 0.03);
+    expect(r.rows[10].homeEquity).toBeCloseTo(400000 * (1.03 * 1.01) ** 10, 2);
+  });
+
+  it('sells the home: pays costs and mortgage, excludes $250k of gain, taxes the rest', () => {
+    const p = withHome({ value: 1000000, purchasePrice: 300000, realAppreciation: 0, mortgageBalance: 0, monthlyPayment: 0, sellAge: 70 });
+    const sale = run(p).rows.find((x) => x.age === 70)!;
+    expect(sale.homeSaleProceeds).toBeCloseTo(940000, 4);
+    expect(sale.homeEquity).toBe(0);
+    // 940,000 - 300,000 basis - 250,000 exclusion = 390,000 taxable gain
+    const noSale = run(withHome({ value: 1000000, purchasePrice: 300000, realAppreciation: 0, mortgageBalance: 0, monthlyPayment: 0 }))
+      .rows.find((x) => x.age === 70)!;
+    expect(sale.federalTax - noSale.federalTax).toBeGreaterThan(390000 * 0.14);
+    expect(sale.federalTax - noSale.federalTax).toBeLessThan(390000 * 0.24);
+  });
+
+  it('downsizes into a cheaper home and keeps the difference', () => {
+    const p = withHome({ value: 800000, purchasePrice: 700000, realAppreciation: 0, mortgageBalance: 100000, monthlyPayment: 1, mortgageRate: 0, sellAge: 66, nextValue: 400000 });
+    const sale = run(p).rows.find((x) => x.age === 66)!;
+    expect(sale.homeEquity).toBeCloseTo(400000, 4);
+    expect(sale.homeSaleProceeds).toBeCloseTo(800000 * 0.94 - (100000 - 26 * 12) - 400000, 4);
+  });
+
+  it('applies one-off money in and out', () => {
+    const p = clone(DEFAULT_PLAN);
+    p.events = [
+      { id: 'i', name: 'Inheritance', age: 50, amount: 100000, kind: 'in' },
+      { id: 'o', name: 'Roof', age: 70, amount: 30000, kind: 'out' },
+    ];
+    const base = run(clone(DEFAULT_PLAN));
+    const r = run(p);
+    expect(r.rows[10].total - base.rows[10].total).toBeCloseTo(100000, 4);
+    expect(r.rows[30].spendingTarget - base.rows[30].spendingTarget).toBeCloseTo(30000, 4);
+  });
+});
+
 describe('monte carlo', () => {
   it('is deterministic for a seed and orders its percentiles', () => {
     const a = runMonteCarlo(DEFAULT_PLAN, YEAR, 200);

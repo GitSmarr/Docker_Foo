@@ -14,6 +14,11 @@ const COLUMNS: { label: string; get: (r: YearRow) => number }[] = [
   { label: 'State tax', get: (r) => r.stateTax },
   { label: 'Penalty', get: (r) => r.penalty },
   { label: 'Reinvested', get: (r) => r.reinvested },
+  { label: 'Home equity', get: (r) => r.homeEquity },
+  { label: 'Mortgage paid', get: (r) => r.mortgagePaid },
+  { label: 'Rent', get: (r) => r.rent },
+  { label: 'Home sale cash', get: (r) => r.homeSaleProceeds },
+  { label: 'One-off', get: (r) => r.oneOff },
   { label: 'Shortfall', get: (r) => r.shortfall },
 ];
 

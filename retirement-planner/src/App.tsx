@@ -22,6 +22,8 @@ function hydrate(raw: unknown): Plan {
     profile: { ...DEFAULT_PLAN.profile, ...p.profile },
     accounts: Array.isArray(p.accounts) ? p.accounts : DEFAULT_PLAN.accounts,
     incomes: Array.isArray(p.incomes) ? p.incomes : [],
+    home: { ...DEFAULT_PLAN.home, ...p.home },
+    events: Array.isArray(p.events) ? p.events : [],
     socialSecurity: { ...DEFAULT_PLAN.socialSecurity, ...p.socialSecurity },
     spending: { ...DEFAULT_PLAN.spending, ...p.spending },
     market: { ...DEFAULT_PLAN.market, ...p.market },
@@ -141,6 +143,19 @@ export default function App() {
     notes.push(`${money(penalties)} goes to 10% early-withdrawal penalties because retirement accounts are tapped before 59½. A larger taxable account would bridge those years.`);
   if (profile.retirementAge < 65 && valid.spending.preMedicareHealth === 0)
     notes.push('You retire before Medicare starts at 65. Consider adding a health insurance cost for those years.');
+  if (valid.home.enabled) {
+    const rows = sim.rows;
+    const last = rows[rows.length - 1];
+    const lastPayment = rows.filter((r) => r.mortgagePaid > 0).pop();
+    if (last.mortgageBalance > rows[0].mortgageBalance && rows[0].mortgageBalance > 0)
+      notes.push('The mortgage payment does not cover the interest, so the loan never shrinks. Check the payment and rate.');
+    else if (lastPayment && lastPayment.age >= profile.retirementAge)
+      notes.push(`Mortgage payments continue to age ${lastPayment.age}, so retirement has to fund them on top of your spending.`);
+    const sale = rows.find((r) => r.homeSaleProceeds > 0);
+    if (sale) notes.push(`Selling the home at ${sale.age} releases ${money(sale.homeSaleProceeds / sale.priceIndex)} (today's dollars) into your taxable savings, after selling costs, the mortgage and any replacement home.`);
+    if (sim.finalHomeEquityReal > 1)
+      notes.push(`You still own ${money(sim.finalHomeEquityReal)} of home equity (today's dollars) at ${profile.endAge}. It is a reserve; it is not counted in the chance your money lasts.`);
+  }
   if (valid.spending.strategy === 'guardrails' && mc && mc.medianMinSpending < 1)
     notes.push(`With guardrails, the typical future involves cutting spending to ${pct(mc.medianMinSpending)} of plan at some point.`);
 

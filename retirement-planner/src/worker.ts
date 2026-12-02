@@ -1,4 +1,4 @@
-import { findSafeSpending, retirementCurve, runMonteCarlo } from './engine/montecarlo';
+import { findSafeSpending, retirementCurves, runMonteCarlo } from './engine/montecarlo';
 import type { Plan } from './engine/types';
 
 export interface WorkerRequest {
@@ -11,6 +11,6 @@ export interface WorkerRequest {
 self.onmessage = (e: MessageEvent<WorkerRequest>) => {
   const { id, kind, plan, year } = e.data;
   const result =
-    kind === 'mc' ? runMonteCarlo(plan, year, 1000) : kind === 'safe' ? findSafeSpending(plan, year, 0.9) : retirementCurve(plan, year);
+    kind === 'mc' ? runMonteCarlo(plan, year, 1000) : kind === 'safe' ? findSafeSpending(plan, year, 0.9) : retirementCurves(plan, year);
   self.postMessage({ id, kind, result });
 };

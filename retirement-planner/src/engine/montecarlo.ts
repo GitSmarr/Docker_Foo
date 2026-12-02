@@ -116,3 +116,25 @@ export function retirementCurve(plan: Plan, startYear: number, runs = 300): AgeP
   }
   return points;
 }
+
+export interface AgeCurves {
+  /** The plan as entered (including any part-time work). */
+  plan: AgePoint[];
+  /** The same plan with no part-time work; null when the plan has none. */
+  fullStop: AgePoint[] | null;
+}
+
+export function retirementCurves(plan: Plan, startYear: number): AgeCurves {
+  return {
+    plan: retirementCurve(plan, startYear),
+    fullStop:
+      plan.partTime.annual > 0
+        ? retirementCurve({ ...plan, partTime: { ...plan.partTime, annual: 0 } }, startYear)
+        : null,
+  };
+}
+
+/** Earliest age from which the chance of success stays at or above `goal`. */
+export function earliestAge(curve: AgePoint[], goal = 0.9): AgePoint | undefined {
+  return curve.find((_, i) => curve.slice(i).every((q) => q.successRate >= goal));
+}

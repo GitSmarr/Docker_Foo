@@ -11,7 +11,8 @@ import {
   XAxis,
   YAxis,
 } from 'recharts';
-import type { AgePoint, MonteCarloResult } from '../engine/montecarlo';
+import { earliestAge, type AgeCurves, type AgePoint, type MonteCarloResult } from '../engine/montecarlo';
+import type { PartTime } from '../engine/types';
 import type { SimResult, YearRow } from '../engine/simulate';
 import { money, moneyShort, pct } from '../format';
 
@@ -252,26 +253,45 @@ export function TaxChart({ sim, real }: ViewProps) {
   );
 }
 
-const GOAL = 0.9;
+export function WhenChart({
+  curves,
+  partTime,
+  retirementAge,
+  onPick,
+}: {
+  curves: AgeCurves;
+  partTime: PartTime;
+  retirementAge: number;
+  onPick: (age: number) => void;
+}) {
+  const { plan, fullStop } = curves;
+  const earliest = earliestAge(plan);
+  const earliestStop = fullStop ? earliestAge(fullStop) : undefined;
+  const lastAge = plan[plan.length - 1].age;
+  const data = plan.map((p, i) => ({ ...p, chance: p.successRate * 100, stop: fullStop ? fullStop[i].successRate * 100 : undefined }));
+  const at = (p: AgePoint | undefined) => (!p ? `not by ${lastAge}` : p.age === plan[0].age ? 'now' : `at ${p.age}`);
+  const pay = `${money(partTime.annual)} a year of part-time pay until ${partTime.untilAge}`;
 
-export function WhenChart({ curve, retirementAge, onPick }: { curve: AgePoint[]; retirementAge: number; onPick: (age: number) => void }) {
-  const earliest = curve.find((_, i) => curve.slice(i).every((q) => q.successRate >= GOAL));
-  const data = curve.map((p) => ({ ...p, chance: p.successRate * 100 }));
+  let title: string;
+  if (fullStop) {
+    const gained = earliest && earliestStop ? earliestStop.age - earliest.age : null;
+    title = `With part-time work you could leave full-time work ${at(earliest)}; with a full stop, ${at(earliestStop)}`;
+    if (gained !== null && gained <= 0) title = `Part-time work does not bring the date forward: you could leave ${at(earliest)} either way`;
+  } else {
+    title = earliest ? `You could stop full-time work ${at(earliest)}` : `No age up to ${lastAge} reaches a 90% chance`;
+  }
+
   return (
     <figure className="chart">
       <figcaption>
-        <h3>
-          {earliest
-            ? earliest.age === curve[0].age
-              ? 'You could stop full-time work now'
-              : `You could stop full-time work at ${earliest.age}`
-            : `No age up to ${curve[curve.length - 1].age} reaches a 90% chance`}
-        </h3>
+        <h3>{title}</h3>
         <p>
-          Chance your money lasts for each age you might leave full-time work, keeping your spending, part-time pay and
-          everything else as entered. The dashed line is a 90% chance.
-          {earliest && ` At ${earliest.age} the middle-outcome portfolio is ${moneyShort(earliest.portfolio)} in today's dollars.`}
-          {' '}Click a bar to use that age. Leaving work years early can also lower the Social Security benefit you entered.
+          Chance your money lasts for each age you might leave full-time work, with your spending and everything else as
+          entered. The dashed line is a 90% chance.{' '}
+          {fullStop
+            ? `Bars include ${pay}; the orange line is the same plan with no work at all.`
+            : 'To test barista FIRE, enter a yearly pay under "Part-time work after leaving" on the left and this chart will compare both.'}{' '}
+          Click a bar to use that age. Leaving work years early can also lower the Social Security benefit you entered.
         </p>
       </figcaption>
       <div className="chart-plot">
@@ -283,18 +303,24 @@ export function WhenChart({ curve, retirementAge, onPick }: { curve: AgePoint[];
             <Tooltip
               cursor={{ fill: 'var(--hover)' }}
               content={({ active, label }) => {
-                const p = curve.find((x) => x.age === label);
-                if (!active || !p) return null;
+                const i = plan.findIndex((x) => x.age === label);
+                if (!active || i < 0) return null;
                 return (
                   <div className="tip">
-                    <div className="tip-title">Leave full-time work at {p.age}</div>
-                    <div>{pct(p.successRate)} chance the money lasts</div>
-                    <div>{moneyShort(p.portfolio)} middle-outcome portfolio then</div>
+                    <div className="tip-title">Leave full-time work at {plan[i].age}</div>
+                    <div>
+                      {pct(plan[i].successRate)} chance the money lasts{fullStop ? ' with part-time work' : ''}
+                    </div>
+                    {fullStop && <div>{pct(fullStop[i].successRate)} with a full stop</div>}
+                    <div>{moneyShort(plan[i].portfolio)} middle-outcome portfolio then</div>
                   </div>
                 );
               }}
             />
-            <Bar dataKey="chance" isAnimationActive={false} radius={[4, 4, 0, 0]} cursor="pointer" onClick={(d) => onPick((d as unknown as AgePoint).age)}
+            <Bar
+              dataKey="chance"
+              isAnimationActive={false}
+              onClick={(d) => onPick((d as unknown as AgePoint).age)}
               shape={(props: unknown) => {
                 const { x, y, width, height, payload } = props as { x: number; y: number; width: number; height: number; payload: AgePoint };
                 const current = payload.age === retirementAge;
@@ -303,19 +329,28 @@ export function WhenChart({ curve, retirementAge, onPick }: { curve: AgePoint[];
                 );
               }}
             />
-            <ReferenceLine y={GOAL * 100} stroke="var(--text-2)" strokeDasharray="4 4" label={{ value: '90%', position: 'insideTopLeft', fill: 'var(--text-2)', fontSize: 12 }} />
+            {fullStop && (
+              <Line dataKey="stop" stroke="var(--series-2)" strokeWidth={2} dot={{ r: 3, fill: 'var(--series-2)', stroke: 'var(--surface)', strokeWidth: 1 }} isAnimationActive={false} />
+            )}
+            <ReferenceLine y={90} stroke="var(--text-2)" strokeDasharray="4 4" label={{ value: '90%', position: 'insideTopLeft', fill: 'var(--text-2)', fontSize: 12 }} />
           </ComposedChart>
         </ResponsiveContainer>
       </div>
       <ul className="legend">
         <li>
+          <span className="swatch" style={{ background: 'var(--band-inner)' }} />
+          {fullStop ? 'With part-time work' : 'Chance the money lasts'}
+        </li>
+        <li>
           <span className="swatch" style={{ background: 'var(--series-1)' }} />
           Your current "Retire at" age ({retirementAge})
         </li>
-        <li>
-          <span className="swatch" style={{ background: 'var(--band-inner)' }} />
-          Other ages
-        </li>
+        {fullStop && (
+          <li>
+            <span className="swatch line" style={{ background: 'var(--series-2)' }} />
+            Full stop, no work
+          </li>
+        )}
       </ul>
     </figure>
   );

@@ -43,7 +43,7 @@ export function Inputs({ plan, onChange }: { plan: Plan; onChange: (p: Plan) => 
         </div>
       </Section>
 
-      <Section title="Part-time work after leaving" summary={partTime.annual > 0 ? `${money(partTime.annual)} a year until ${partTime.untilAge}` : 'None'}>
+      <Section title="Part-time work after leaving" summary={partTime.annual > 0 ? `${money(partTime.annual)} a year until ${partTime.untilAge}` : 'None'} open>
         <div className="grid2">
           <Num label="Pay per year, before tax" value={partTime.annual} onChange={(v) => set('partTime', { annual: v })} hint="Today's dollars; 0 for a full stop" />
           <Num label="Until age" kind="int" max={100} value={partTime.untilAge} onChange={(v) => set('partTime', { untilAge: v })} />

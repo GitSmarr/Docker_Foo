@@ -6,7 +6,7 @@ import { Method } from './components/Method';
 import { YearTable } from './components/YearTable';
 import { DEFAULT_PLAN } from './engine/defaults';
 import { medianPath } from './engine/market';
-import type { AgePoint, MonteCarloResult } from './engine/montecarlo';
+import type { AgeCurves, MonteCarloResult } from './engine/montecarlo';
 import { simulate } from './engine/simulate';
 import type { Plan } from './engine/types';
 import { money, moneyShort, pct } from './format';
@@ -125,7 +125,7 @@ export default function App() {
   }, [valid, profile.endAge, profile.currentAge]);
   const mc = useWorker<MonteCarloResult>('mc', valid, 200);
 
-  const curve = useWorker<AgePoint[]>('ages', tab === 'when' ? valid : null, 300);
+  const curve = useWorker<AgeCurves>('ages', tab === 'when' ? valid : null, 300);
 
   // Safe spending does not depend on the spending amount itself, so keep it while that changes.
   const safeKey = JSON.stringify({ ...valid, spending: { ...valid.spending, annual: 0 } });
@@ -283,7 +283,7 @@ export default function App() {
           {tab === 'outlook' && (mc ? <OutlookChart mc={mc} retirementAge={profile.retirementAge} /> : <div className="chart loading">Simulating…</div>)}
           {tab === 'when' &&
             (curve ? (
-              <WhenChart curve={curve} retirementAge={profile.retirementAge} onPick={(age) => setPlan({ ...plan, profile: { ...plan.profile, retirementAge: age } })} />
+              <WhenChart curves={curve} partTime={valid.partTime} retirementAge={profile.retirementAge} onPick={(age) => setPlan({ ...plan, profile: { ...plan.profile, retirementAge: age } })} />
             ) : (
               <div className="chart loading">Trying every retirement age…</div>
             ))}
